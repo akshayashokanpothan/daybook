@@ -67,7 +67,8 @@ function upcomingHtml() {
   const join = meet ? `<a class="btn${soon ? ' primary' : ''}" href="${esc(meet)}" target="_blank" rel="noopener">${VIDEO}Join now<span class="sr"> for ${esc(name)}</span>${NEW_TAB}</a>` : '';
   return `<section class="card upcoming" aria-labelledby="upcoming-title">
     <h2 id="upcoming-title">Coming up</h2>
-    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>${join}
+    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>
+    <a class="all" href="#" data-jump="sessions">View all sessions</a>${join}
   </section>`;
 }
 
