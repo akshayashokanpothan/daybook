@@ -150,7 +150,7 @@ body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-b
 .nothing p { color: var(--db-slate); font-size: 14px; }
 .resources .task { display: block; padding-block: 12px; }
 .task h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-.task p { color: var(--db-slate); font-size: 14px; }
+.task p { color: var(--db-slate); font-size: 14px; white-space: pre-line; }
 
 /* First-load screen */
 .splash { position: fixed; inset: 0; z-index: 10; background: var(--db-mist); color: var(--db-navy); overflow: hidden; transition: opacity .25s; }
