@@ -14,9 +14,14 @@ const store = {
   set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 
-const OUT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+// Icons from Lucide (ISC licence), the set Trace uses.
+const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const OUT = svg('<path d="M7 7h10v10" /><path d="M7 17 17 7" />');
+const VIDEO = svg('<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /><rect x="2" y="6" width="14" height="12" rx="2" />');
+const DECK = svg('<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />');
+const NOTES = svg('<path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" /><rect width="16" height="20" x="4" y="2" rx="2" /><path d="M9.5 8h5" /><path d="M9.5 12H16" /><path d="M9.5 16H14" />');
 const NEW_TAB = '<span class="sr"> (opens in a new tab)</span>';
-const HERO = `<div class="hero"><h1>Your learning, day by day.</h1>
+const HERO = `<div class="hero"><p class="kick">1:1 design mentorship</p><h1>Your learning, day by day.</h1>
   <p>A focused space for your one-on-one product design mentorship. Follow each session, access notes and slide decks, and revisit anytime.</p></div>`;
 
 const doneKey = (courseId) => `done:${courseId}`;
@@ -59,7 +64,7 @@ function upcomingHtml() {
   // Only the next session gets a button. It turns primary shortly before the start.
   const [{ start, meet, course: name }] = next;
   const soon = Date.parse(start) - Date.now() < 10 * 60_000;
-  const join = meet ? `<a class="btn${soon ? ' primary' : ''}" href="${esc(meet)}" target="_blank" rel="noopener">Join now<span class="sr"> for ${esc(name)}</span>${NEW_TAB}${OUT}</a>` : '';
+  const join = meet ? `<a class="btn${soon ? ' primary' : ''}" href="${esc(meet)}" target="_blank" rel="noopener">${VIDEO}Join now<span class="sr"> for ${esc(name)}</span>${NEW_TAB}</a>` : '';
   return `<section class="card upcoming" aria-labelledby="upcoming-title">
     <h2 id="upcoming-title">Coming up</h2>
     <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>${join}
@@ -142,8 +147,8 @@ function sortFiles(day) {
   return { notes, slides, others: day.files.filter((f) => f !== notes && f !== slides) };
 }
 
-const action = (file, text, label, style = '') => (file
-  ? `<a class="btn ${style}" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}${OUT}</a>`
+const action = (file, icon, text, label, style = '') => (file
+  ? `<a class="btn ${style}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>`
   : `<span class="btn soon">${text} coming soon</span>`);
 
 // "25th Dec" or "Dec 25" as a timestamp. Folders rarely say the year, so take the one closest to today.
@@ -181,7 +186,7 @@ function latestHtml(selected) {
     <div class="info">${i ? '' : `<p class="kicker">Latest ${sessions.length > 1 ? 'sessions' : 'session'}</p>`}
       <h2 id="${id}">${esc(dayTitle(day))}</h2>
       <p class="meta"><span class="day">${label}</span>${esc(describe(track).title)}</p>${detail ? `<p>${detail}</p>` : ''}</div>
-    <div class="row">${action(slides, 'Slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
+    <div class="row">${action(slides, DECK, 'Slide deck', label, 'primary')}${action(notes, NOTES, 'Notes', label)}</div>
   </section>`;
   }).join('');
 }
@@ -196,7 +201,7 @@ function sessionHtml(track, day, done) {
     <span class="day">${label}</span>
     <div class="info"><h3>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
       ${others.length ? `<div class="more">${others.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}</div>` : ''}</div>
-    <div class="row">${action(slides, 'Slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
+    <div class="row">${action(slides, DECK, 'Slide deck', label, 'primary')}${action(notes, NOTES, 'Notes', label)}</div>
     <label class="check"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}>Completed<span class="sr">, ${label}</span></label>
   </li>`;
 }

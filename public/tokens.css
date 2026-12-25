@@ -2,11 +2,14 @@
   --db-cobalt: #2563EB;
   --db-sky: #60A5FA;
   --db-mist: #DBEAFE;
-  --db-canvas: #F8FAFF;
-  --db-slate: #64748B;
+  --db-canvas: #F3F5F8;
+  --db-slate: #465162;
   --db-navy: #0F1D4D;
   --db-white: #FFFFFF;
-  --db-border: #E2E8F0;
+  --db-text: #11151C;
+  --db-tint: #2563EB14;
+  --db-tint-border: #2563EB40;
+  --db-border: #DDE2EA;
   --db-surface: #FFFFFF;
   --db-surface-muted: #F1F5F9;
   --db-success: #15803D;
@@ -14,10 +17,10 @@
   --db-danger: #B91C1C;
 
   --db-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --db-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --db-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --db-radius-sm: 8px;
-  --db-radius-md: 12px;
+  --db-radius-sm: 6px;
+  --db-radius-md: 10px;
   --db-radius-lg: 16px;
   --db-radius-xl: 20px;
   --db-radius-pill: 999px;
@@ -33,7 +36,7 @@
   --db-space-12: 48px;
   --db-space-16: 64px;
 
-  --db-shadow-sm: 0 1px 2px rgba(15, 29, 77, .05);
+  --db-shadow-sm: none;
   --db-shadow-md: 0 8px 24px rgba(15, 29, 77, .07);
 }
 
