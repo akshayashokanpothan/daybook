@@ -1,5 +1,6 @@
 // Routes live in the hash:  #folder  or  #folder/track
 import COURSES from './courses.js';
+import { showSplash, splashSeen, hideSplash } from './splash.js';
 
 const SAMPLE = 'sample';
 
@@ -231,14 +232,20 @@ async function route({ force = false } = {}) {
     $('brand').href = '#setup';
     $('copy').hidden = true;
     $('foot').textContent = '';
+    hideSplash();
     return renderSetup();
   }
   if (course?.id !== id) {
     course = id === SAMPLE ? null : store.get(`course:${id}`, null);
     fetchedAt = 0;
   }
-  if (course) paint(trackId);
-  else main.innerHTML = `${HERO}<p class="sr" role="status">Loading sessions</p><div class="sessions" aria-hidden="true">${'<div class="card skeleton"></div>'.repeat(3)}</div>`;
+  if (course) {
+    paint(trackId);
+    hideSplash();
+  } else {
+    main.innerHTML = '';
+    showSplash();
+  }
   if (!force && Date.now() - fetchedAt < 60_000) return;
 
   // Show the saved copy first, then redraw only if Drive has changed.
@@ -246,17 +253,22 @@ async function route({ force = false } = {}) {
   const before = JSON.stringify(course);
   try {
     const fresh = await load(id);
+    await splashSeen();
     const [nowFolder, nowTrack] = readHash();
     if ((nowFolder || id) !== id) return;
     course = fresh;
     if (JSON.stringify(fresh) !== before) paint(nowTrack);
+    hideSplash();
   } catch (error) {
+    await splashSeen();
+    if ((readHash()[0] || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || error === 'not_shared') {
       course = null;
       try { localStorage.removeItem(`course:${id}`); } catch { /* private mode */ }
       renderProblem(typeof error === 'string' ? error : 'unknown');
+      hideSplash();
     }
   }
 }

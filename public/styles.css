@@ -108,8 +108,6 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: var(--db-radius-md); background: var(--db-navy); color: #fff; font-size: 14px; box-shadow: var(--db-shadow-md); overflow-wrap: anywhere; translate: -50% 0; }
 .toast:empty { display: none; }
 
-.skeleton { height: 92px; animation: pulse 1.4s ease-in-out infinite alternate; }
-@keyframes pulse { to { background: var(--db-surface-muted); } }
 
 @media (max-width: 760px) {
   .session { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 16px; }
@@ -126,4 +124,26 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
   .course { padding: 14px 16px; }
   .course-head .btn { width: 100%; }
 }
+/* First-load screen */
+.splash { position: fixed; inset: 0; z-index: 10; background: var(--db-mist); color: var(--db-navy); overflow: hidden; transition: opacity .25s; }
+.splash.leaving { opacity: 0; pointer-events: none; }
+.splash-art { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2vh, 20px); padding: 24px 0; }
+.splash-art > svg { width: min(101%, 860px); flex: 0 1 auto; min-height: 0; overflow: visible; }
+.splash-art > p { margin: 0; font-size: clamp(17px, 2.4vw, 21px); font-weight: 600; text-align: center; }
+.splash :is(.b, .pop, .eyes, .head, .scratch) { transform-box: fill-box; transform-origin: center; }
+.splash .b { animation: bob 3.4s ease-in-out infinite alternate; }
+.splash .pop { animation: pop 2.6s ease-in-out infinite; }
+.splash .eyes { animation: look 4.2s ease-in-out infinite; }
+.splash .head { transform-origin: 50% 95%; animation: tilt 4.2s ease-in-out infinite alternate; }
+.splash .scratch { animation: scratch .32s ease-in-out infinite alternate; }
+.splash .dash { stroke-dasharray: 10 16; animation: orbit 1s linear infinite; }
+.splash .knob { animation: knob 2.4s ease-in-out infinite; }
+@keyframes bob { from { transform: translateY(-9px) rotate(-3deg); } to { transform: translateY(9px) rotate(4deg); } }
+@keyframes pop { 0%, 100% { transform: scale(.82) rotate(-10deg); } 50% { transform: scale(1.1) rotate(8deg); } }
+@keyframes look { 0%, 12%, 86%, 100% { transform: translate(-7px, -4px); } 28%, 42% { transform: translate(7px, -5px); } 58%, 72% { transform: translate(6px, 5px); } }
+@keyframes tilt { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes scratch { from { transform: translate(-4px, 2px); } to { transform: translate(5px, -4px); } }
+@keyframes orbit { to { stroke-dashoffset: -26; } }
+@keyframes knob { 0%, 40% { transform: none; } 55%, 90% { transform: translateX(34px); } }
+
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }
