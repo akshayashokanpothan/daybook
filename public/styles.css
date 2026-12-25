@@ -125,7 +125,17 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
   .course { padding: 14px 16px; }
   .course-head .btn { width: 100%; }
   .upcoming .btn { width: 100%; margin-top: 8px; }
+  .nothing { flex-direction: column; text-align: center; }
 }
+/* Assignments */
+.nothing { display: flex; align-items: center; gap: 4px 20px; margin-bottom: 16px; padding: 14px 18px; }
+.nothing img { flex: none; }
+.nothing h2 { font-size: 16px; font-weight: 600; }
+.nothing p { color: var(--db-slate); font-size: 14px; }
+.resources .task { display: block; padding-block: 12px; }
+.task h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.task p { color: var(--db-slate); font-size: 14px; }
+
 /* First-load screen */
 .splash { position: fixed; inset: 0; z-index: 10; background: var(--db-mist); color: var(--db-navy); overflow: hidden; transition: opacity .25s; }
 .splash.leaving { opacity: 0; pointer-events: none; }

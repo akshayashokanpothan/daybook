@@ -20,5 +20,6 @@ export default {
     { id: 'ui', name: 'UI Deep Dive', days: [day(1, '25th Dec', 'Visual foundations', 'Hierarchy, spacing and how people scan a screen.', both('e'))] },
   ],
   upcoming: [{ start: new Date(Date.now() + 86_400_000).toISOString(), end: new Date(Date.now() + 90_000_000).toISOString(), course: 'UX Mentorship', meet: 'https://meet.google.com/' }],
+  assignments: [],
   extras: [file('x1', 'Course outline', 'notes'), file('x2', 'Reading list', 'other')],
 };

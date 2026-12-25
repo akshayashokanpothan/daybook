@@ -20,7 +20,8 @@ Deep Dive into Product Design 1:1     <- paste this link
       Session notes
     Day 2 (22nd Dec) - Personas       <- "Personas" becomes the day's title
   UI Deep Dive
-  🔒 Assignments                      <- a name starting with 🔒 is left out
+  Assignments                         <- each file or folder in it is one assignment
+  🔒 Answers                          <- a name starting with 🔒 is left out
 ```
 
 A day folder's description in Drive (right-click > File information > Details) becomes the line under its title. Course names and planned lengths are in `public/courses.js`.

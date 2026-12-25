@@ -49,6 +49,7 @@ test('builds tracks and days, follows shortcuts, hides locked folders', async ()
   assert.equal(course.tracks[1].days[0].files[0].group, 'Homework');
   assert.deepEqual(course.extras.map((f) => f.id), ['w']);
   assert.ok(!JSON.stringify(course).match(/Assignments|Answers/));
+  assert.deepEqual(course.assignments, []);
 });
 
 test('groups loose files by day, and survives folder loops', async () => {
@@ -118,4 +119,16 @@ test('upcoming sessions: only this pair, future, with no private details', () =>
   assert.deepEqual(Object.keys(out[0]), ['start', 'end', 'course', 'meet']);
   assert.equal(upcomingSessions([at('1:1 [Mo & Ann]', 2, { hangoutLink: 'javascript:alert(1)' })], '[Mo & Ann]', 0)[0].meet, undefined);
   assert.deepEqual(upcomingSessions(events, 'A folder with no names'), []);
+});
+
+test('assignments: each file or folder in an Assignments folder is one, locked items stay out', async () => {
+  const tree = {
+    root: [folder('a', '📝 Assignments')],
+    a: [{ ...folder('a2', 'Task 2'), description: 'Sketch it.' }, file('f1', 'Task 1.pdf'), file('k', '🔒 Answers.pdf')],
+    a2: [file('f2', 'Brief.pdf')],
+  };
+  const course = await buildCourse({ id: 'root', name: 'x' }, async (id) => tree[id] ?? []);
+  assert.deepEqual(course.assignments.map((a) => [a.name, a.files.length]), [['Task 1', 1], ['Task 2', 1]]);
+  assert.equal(course.assignments[1].description, 'Sketch it.');
+  assert.deepEqual([course.tracks, course.extras], [[], []]);
 });

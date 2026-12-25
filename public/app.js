@@ -66,6 +66,21 @@ function upcomingHtml() {
   </section>`;
 }
 
+function assignmentsHtml() {
+  const list = course.assignments ?? [];
+  if (!list.length) {
+    return `<section class="card nothing" aria-labelledby="assignments-title">
+    <img src="assignments.svg" alt="" width="160" height="120">
+    <div><h2 id="assignments-title">Assignments</h2><p>Nothing assigned by Akshay yet.</p></div></section>`;
+  }
+  return `<h2 class="section" id="assignments-title">Assignments</h2>
+    <ul class="card resources" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
+    // A single file is the assignment itself; a folder lists what is inside under its name.
+    if (files.length === 1 && files[0].name === name) return `<li><a ${openAttrs(files[0])}>${esc(name)}${NEW_TAB}${OUT}</a></li>`;
+    return `<li class="task"><h3>${esc(name)}</h3>${description ? `<p>${esc(description)}</p>` : ''}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
+  }).join('')}</ul>`;
+}
+
 function renderHome(trackId) {
   const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
   document.title = track ? `${describe(track).title} | Daybook` : 'Daybook';
@@ -80,7 +95,7 @@ function renderHome(trackId) {
     <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
 
   main.innerHTML = HERO + (track
-    ? upcomingHtml() + latestHtml(track) + cards + trackHtml(track)
+    ? upcomingHtml() + latestHtml(track) + assignmentsHtml() + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
 }
 
