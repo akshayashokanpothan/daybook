@@ -9,6 +9,14 @@ const FROM = 'Daybook by Akshay Ashokan Pothan <daybook@mail.akshayashokanpothan
 const ZONE = 'Asia/Kolkata';
 const DAYS_AHEAD = 14;
 
+// HOW OFTEN IT CHECKS, IN MINUTES
+// To change from 15 to 5:
+//   1. Change the 15 below to 5.
+//   2. Save (Ctrl+S, or Cmd+S on a Mac).
+//   3. Choose "setup" in the dropdown at the top and click Run. Saving alone does not change the timer.
+// You get a "Daybook emails are on" mail to confirm. Only 1, 5, 10, 15 or 30 work.
+const EVERY_MINUTES = 15;
+
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const DAY = /\bday[\s_-]*0*(\d{1,3})/i;
@@ -21,7 +29,7 @@ function setup() {
     store.setProperty('ready', 'yes');
   }
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('check').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('check').timeBased().everyMinutes(EVERY_MINUTES).create();
   if (!store.getProperty('calendar')) checkCalendar();
   send(Session.getEffectiveUser().getEmail(), 'Daybook emails are on',
     'From now on, ' + MENTEE + ' gets an email when notes are added or a session time changes.');
@@ -119,7 +127,7 @@ function checkCalendar() {
   store.setProperty('calendar', JSON.stringify({ until: until, slots: found }));
 }
 
-// The trigger runs every 15 minutes, so this arrives 55 to 70 minutes before the start.
+// Arrives about an hour before the start: 55 minutes, plus up to EVERY_MINUTES.
 function checkReminders() {
   const store = PropertiesService.getScriptProperties();
   const now = Date.now();
@@ -127,10 +135,10 @@ function checkReminders() {
   store.getKeys().forEach((key) => {
     if (key.indexOf('remind:') === 0 && Number(key.split(':')[1]) < now) store.deleteProperty(key);
   });
-  (sessions(now, now + 70 * 60000) || []).forEach((session) => {
+  (sessions(now, now + (55 + EVERY_MINUTES) * 60000) || []).forEach((session) => {
     const key = 'remind:' + session.start + ':' + session.course;
     // A moved session has a new start, so it is reminded again.
-    if (session.start > now + 70 * 60000 || store.getProperty(key)) return;
+    if (session.start > now + (55 + EVERY_MINUTES) * 60000 || store.getProperty(key)) return;
     sendReminder(MENTEE, session);
     store.setProperty(key, 'sent');
   });
