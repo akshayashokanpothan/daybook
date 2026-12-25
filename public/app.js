@@ -106,29 +106,33 @@ export function parseDate(text, now = Date.now()) {
     .sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
 }
 
-// The newest dated session that has files, across all courses. Days prepared ahead do not count yet.
+// Every session on the newest date that has files, across all courses. Days prepared ahead do not count yet.
 function findLatest(fallback) {
   const dated = course.tracks
     .flatMap((track) => track.days.map((day) => ({ track, day, time: parseDate(day.date) })))
-    .filter(({ day, time }) => day.files.length && time !== null && time <= Date.now())
-    .sort((a, b) => b.time - a.time || b.day.n - a.day.n);
-  const day = fallback.days.findLast((d) => d.files.length);
-  return dated[0] ?? (day ? { track: fallback, day } : null);
+    .filter(({ day, time }) => day.files.length && time !== null && time <= Date.now());
+  if (dated.length) {
+    const newest = Math.max(...dated.map((s) => s.time));
+    return dated.filter((s) => s.time === newest);
+  }
+  const day = fallback?.days.findLast((d) => d.files.length);
+  return day ? [{ track: fallback, day }] : [];
 }
 
 function latestHtml(selected) {
-  const latest = findLatest(selected);
-  if (!latest) return '';
-  const { track, day } = latest;
-  const label = dayLabel(day);
-  const { notes, slides } = sortFiles(day);
-  const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
-  return `<section class="card latest" aria-labelledby="latest-title">
-    <div class="info"><p class="kicker">Latest session</p>
-      <h2 id="latest-title">${esc(dayTitle(day))}</h2>
+  const sessions = findLatest(selected);
+  return sessions.map(({ track, day }, i) => {
+    const label = dayLabel(day);
+    const { notes, slides } = sortFiles(day);
+    const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
+    const id = `latest-title-${i}`;
+    return `<section class="card latest" aria-labelledby="${id}">
+    <div class="info">${i ? '' : `<p class="kicker">Latest ${sessions.length > 1 ? 'sessions' : 'session'}</p>`}
+      <h2 id="${id}">${esc(dayTitle(day))}</h2>
       <p class="meta"><span class="day">${label}</span>${esc(describe(track).title)}</p>${detail ? `<p>${detail}</p>` : ''}</div>
     <div class="row">${action(notes, 'Notes', label, slides ? '' : 'primary')}${action(slides, 'Slide deck', label, 'primary')}</div>
   </section>`;
+  }).join('');
 }
 
 function sessionHtml(track, day, done) {
