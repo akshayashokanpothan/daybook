@@ -252,6 +252,14 @@ function renderProblem(code) {
     <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
 }
 
+function renderProfile() {
+  document.title = 'Profile | Daybook';
+  $('tabs').hidden = true;
+  $('profile').hidden = true;
+  main.innerHTML = `<div class="setup"><div class="hero"><p class="kick">Profile</p><h1>Coming soon.</h1><p>Your profile page is on the way.</p></div>
+    <div class="row"><a class="btn" href="#">Back to Daybook</a></div></div>`;
+}
+
 function renderSetup() {
   document.title = 'Daybook';
   $('tabs').hidden = true;
@@ -288,11 +296,17 @@ function paint(trackId) {
   $('brand').href = link(course.id);
   $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
   renderHome(trackId);
+  $('profile').hidden = false;
   markJoin();
 }
 
 async function route({ force = false } = {}) {
   const [folder, trackId] = readHash();
+  if (folder === 'profile') {
+    hideSplash();
+    markJoin();
+    return renderProfile();
+  }
   const id = folder || store.get('last', '') || document.documentElement.dataset.start || 'setup';
   if (id === 'setup') {
     course = null;
@@ -300,6 +314,7 @@ async function route({ force = false } = {}) {
     $('foot').textContent = '';
     hideSplash();
     markJoin();
+    $('profile').hidden = true;
     return renderSetup();
   }
   // Installing from here should open this course (see api/manifest.js).
@@ -315,6 +330,7 @@ async function route({ force = false } = {}) {
   } else {
     main.innerHTML = '';
     $('tabs').hidden = true;
+    $('profile').hidden = true;
     markJoin();
     showSplash();
   }
@@ -340,6 +356,7 @@ async function route({ force = false } = {}) {
       course = null;
       try { localStorage.removeItem(`course:${id}`); } catch { /* private mode */ }
       markJoin();
+      $('profile').hidden = true;
       renderProblem(typeof error === 'string' ? error : 'unknown');
       hideSplash();
     }

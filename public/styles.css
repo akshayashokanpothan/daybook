@@ -28,6 +28,9 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .skip:focus { left: 8px; top: 8px; }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--db-border); }
+.avatar { flex: none; width: 44px; height: 44px; overflow: hidden; border: 1px solid var(--db-border); border-radius: var(--db-radius-pill); }
+.avatar img { display: block; width: 100%; height: 100%; }
+.avatar[hidden] { display: none; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 20px; font-weight: 650; letter-spacing: -.02em; color: var(--db-navy); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border: 1px solid var(--db-border); border-radius: var(--db-radius-md); background: var(--db-surface); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: border-color .15s, background .15s; }
