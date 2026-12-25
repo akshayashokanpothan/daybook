@@ -150,7 +150,7 @@ function latestHtml(selected) {
     <div class="info">${i ? '' : `<p class="kicker">Latest ${sessions.length > 1 ? 'sessions' : 'session'}</p>`}
       <h2 id="${id}">${esc(dayTitle(day))}</h2>
       <p class="meta"><span class="day">${label}</span>${esc(describe(track).title)}</p>${detail ? `<p>${detail}</p>` : ''}</div>
-    <div class="row">${action(notes, 'Notes', label, slides ? '' : 'primary')}${action(slides, 'Slide deck', label, 'primary')}</div>
+    <div class="row">${action(slides, 'Slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
   </section>`;
   }).join('');
 }
@@ -165,7 +165,7 @@ function sessionHtml(track, day, done) {
     <span class="day">${label}</span>
     <div class="info"><h3>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
       ${others.length ? `<div class="more">${others.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}</div>` : ''}</div>
-    <div class="row">${action(notes, 'Notes', label)}${action(slides, 'Slide deck', label)}</div>
+    <div class="row">${action(slides, 'Slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
     <label class="check"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}>Completed<span class="sr">, ${label}</span></label>
   </li>`;
 }
