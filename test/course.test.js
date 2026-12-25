@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { GET } from '../api/course.js';
+import { upcomingSessions } from '../lib/calendar.js';
 import { buildCourse, displayName, kindOf, parseDay } from '../lib/course.js';
 
 const FOLDER = 'application/vnd.google-apps.folder';
@@ -83,7 +84,10 @@ test('API: works with an API key, pages, and reports an unshared folder', async 
   assert.deepEqual([missing.status, await missing.json()], [404, { error: 'not_shared' }]);
 });
 
-test('API: signs in as a service account', async (t) => {
+test('API: signs in as a service account, and survives an unshared calendar', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  process.env.GOOGLE_CALENDAR_ID = 'me@example.com';
+  t.after(() => delete process.env.GOOGLE_CALENDAR_ID);
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
   process.env.GOOGLE_SERVICE_ACCOUNT = JSON.stringify({ client_email: 'bot@example.com', private_key: privateKey });
   t.after(() => delete process.env.GOOGLE_SERVICE_ACCOUNT);
@@ -93,7 +97,24 @@ test('API: signs in as a service account', async (t) => {
       return Response.json({ access_token: 'tok', expires_in: 3600 });
     }
     assert.equal(init.headers.authorization, 'Bearer tok');
-    return Response.json(url.searchParams.has('q') ? { files: [] } : folder('private-folder', 'P'));
+    if (url.pathname.includes('/calendars/')) return Response.json({ error: { message: 'not shared' } }, { status: 404 });
+    return Response.json(url.searchParams.has('q') ? { files: [] } : folder('private-folder', 'P [A & B]'));
   });
   assert.equal((await call('private-folder')).status, 200);
+});
+
+test('upcoming sessions: only this pair, future, with no private details', () => {
+  const at = (summary, day, extra = {}) => ({ summary, start: { dateTime: `2030-01-0${day}T19:30:00+05:30` }, end: { dateTime: `2030-01-0${day}T20:30:00+05:30` }, hangoutLink: 'secret', ...extra });
+  const events = [
+    at('Deep Dive into UI & Figma 1:1 [Mo & Ann]', 3),
+    at('Deep Dive into UX 1:1 [Mo & Ann]', 2),
+    at('Deep Dive into UX 1:1 [Mo & Bea]', 2),
+    at('Dentist', 2),
+    at('UX 1:1 [Mo & Ann]', 1),
+    at('UX 1:1 [Mo & Ann]', 4, { status: 'cancelled' }),
+  ];
+  const out = upcomingSessions(events, 'Design 1:1 [Mo & Ann]', Date.parse('2030-01-01T21:00:00+05:30'));
+  assert.deepEqual(out.map((s) => s.course), ['UX Mentorship', 'UI Mentorship']);
+  assert.deepEqual(Object.keys(out[0]), ['start', 'end', 'course']);
+  assert.deepEqual(upcomingSessions(events, 'A folder with no names'), []);
 });

@@ -42,6 +42,12 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .hero p { max-width: 680px; margin-top: 12px; color: var(--db-slate); }
 
 .card { border: 1px solid var(--db-border); border-radius: var(--db-radius-lg); background: var(--db-surface); box-shadow: var(--db-shadow-sm); }
+.upcoming { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin-bottom: 16px; padding: 14px 18px; }
+.upcoming h2 { color: var(--db-slate); font-size: 14px; font-weight: 600; }
+.upcoming ul { display: flex; flex-wrap: wrap; gap: 4px 32px; }
+.upcoming li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.upcoming time { font-weight: 600; }
+.upcoming span { color: var(--db-slate); font-size: 14px; }
 .latest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 24px; margin-bottom: 16px; padding: clamp(18px, 3vw, 28px); border-color: #BFDBFE; background: var(--db-mist); }
 .latest h2 { margin: 2px 0 10px; font-size: clamp(22px, 3vw, 28px); line-height: 1.25; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .latest .kicker { color: var(--cobalt-deep); font-size: 14px; font-weight: 600; }

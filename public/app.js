@@ -42,6 +42,25 @@ const openAttrs = (file) => (course.id === SAMPLE
   ? `href="${link(SAMPLE)}" data-sample`
   : `href="${driveUrl(file)}" target="_blank" rel="noopener"`) + ` title="${esc(file.fullName)}"`;
 
+// "Today, 7:30 PM" in the viewer's own time zone.
+function when(start, end) {
+  const from = new Date(start);
+  const days = Math.round((new Date(from).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+  const time = from.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : from.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return from <= Date.now() && Date.now() < new Date(end) ? 'Happening now' : `${day}, ${time}`;
+}
+
+function upcomingHtml() {
+  // The saved copy can be hours old, so drop sessions that have ended since.
+  const next = (course.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
+  if (!next.length) return '';
+  return `<section class="card upcoming" aria-labelledby="upcoming-title">
+    <h2 id="upcoming-title">Coming up</h2>
+    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>
+  </section>`;
+}
+
 function renderHome(trackId) {
   const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
   document.title = track ? `${describe(track).title} | Daybook` : 'Daybook';
@@ -56,7 +75,7 @@ function renderHome(trackId) {
     <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
 
   main.innerHTML = HERO + (track
-    ? latestHtml(track) + cards + trackHtml(track)
+    ? upcomingHtml() + latestHtml(track) + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
 }
 

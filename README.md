@@ -41,6 +41,13 @@ In [Google Cloud Console](https://console.cloud.google.com), create a project an
 
 Mentees must be signed in to that Google account to open files.
 
+**Upcoming sessions (optional)**
+1. Enable the **Google Calendar API** in the same project.
+2. Share your calendar with the service account's email as "See all event details", and set `GOOGLE_CALENDAR_ID` to the calendar's ID (your email address for the main calendar).
+3. Put the same `[Mentor & Mentee]` text in the event titles as in the course folder's name, spelled the same way.
+
+Only the date, time and course are shown, never titles, guests or meeting links. Note that the service account can read every event on a calendar you share with it.
+
 **Link-shared folder (simplest)**
 1. Create an API key and restrict it to the Google Drive API.
 2. Set `GOOGLE_API_KEY` to that key.

@@ -1,3 +1,4 @@
+import { upcomingSessions } from '../lib/calendar.js';
 import { buildCourse } from '../lib/course.js';
 import { DriveError, driveClient } from '../lib/drive.js';
 
@@ -11,7 +12,15 @@ export async function GET(request) {
   if (!/^[\w-]{10,100}$/.test(id)) return fail('bad_link');
   try {
     const drive = driveClient();
-    const course = await buildCourse(await drive.getFolder(id), drive.listChildren);
+    const root = await drive.getFolder(id);
+    const [course, events] = await Promise.all([
+      buildCourse(root, drive.listChildren),
+      drive.listEvents(process.env.GOOGLE_CALENDAR_ID).catch((error) => {
+        console.error('calendar', error.message);
+        return [];
+      }),
+    ]);
+    course.upcoming = upcomingSessions(events, root.name);
     // New uploads show within a minute; the edge cache absorbs repeat visits.
     return Response.json(course, {
       headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=600' },
