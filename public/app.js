@@ -79,10 +79,10 @@ function assignmentsHtml() {
     <div><h2 id="assignments-title" tabindex="-1">Assignments</h2><p>Nothing assigned by Akshay yet.</p></div></section>`;
   }
   return `<h2 class="section" id="assignments-title" tabindex="-1">Assignments</h2>
-    <ul class="card resources" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
+    <ul class="card resources assigned" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
     // A single file is the assignment itself; a folder lists what is inside under its name.
     if (files.length === 1 && files[0].name === name) return `<li><a ${openAttrs(files[0])}>${esc(name)}${NEW_TAB}${OUT}</a></li>`;
-    return `<li class="task"><h3>${esc(name)}</h3>${description ? `<p>${esc(description)}</p>` : ''}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
+    return `<li class="task"><h3>${esc(name)}</h3>${description ? description.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, ''))}</p>`).join('') : ''}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
   }).join('')}</ul>`;
 }
 
