@@ -60,7 +60,7 @@ function when(start, end) {
 // The saved copy can be hours old, so drop sessions that have ended since.
 const comingUp = () => (course?.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
 
-// The header's shortcut into the next session's call. It turns primary shortly before the start.
+// The navbar's round shortcut into the next session's call.
 function markJoin() {
   const next = comingUp()[0];
   const button = $('join');
@@ -68,7 +68,6 @@ function markJoin() {
   if (button.hidden) return;
   button.href = next.meet;
   button.title = `${next.course}, ${when(next.start, next.end)}`;
-  button.classList.toggle('primary', Date.parse(next.start) - Date.now() < 10 * 60_000);
   $('join-for').textContent = ` for ${button.title} (opens in a new tab)`;
 }
 document.addEventListener('visibilitychange', markJoin);
@@ -92,7 +91,7 @@ const linesHtml = (text) => (text ? text.split('\n').map((line) => `<p${/^\s*•
 function todosHtml() {
   const list = course.todos ?? [];
   if (!list.length) return '';
-  return `<h2 class="section" id="todos-title">Things to do</h2>
+  return `<h2 class="section" id="todos-title" tabindex="-1">Things to do</h2>
     <ul class="card resources assigned" aria-labelledby="todos-title">${list.map(({ name, description, files }) => {
     // The "Things to do" document repeats the lines shown here, so it gets no link of its own.
     const extra = description ? files.filter((f) => !/^things to do\b/i.test(f.name)) : files;
@@ -117,7 +116,7 @@ function assignmentsHtml() {
 
 // Highlights the section being read.
 function markTab() {
-  const links = [...$('tabs').querySelectorAll('a')];
+  const links = [...$('tabs').querySelectorAll('nav a:not([hidden])')];
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
   const passed = links.filter((a, i) => !i || $(a.dataset.jump)?.getBoundingClientRect().top < 120);
   const current = atEnd && scrollY ? links.at(-1) : passed.at(-1);
@@ -141,6 +140,7 @@ function renderHome(trackId) {
   main.innerHTML = HERO + (track
     ? upcomingHtml() + latestHtml(track) + todosHtml() + assignmentsHtml() + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
+  $('tab-todos').hidden = !course.todos?.length;
   $('tabs').hidden = !track;
   markTab();
 }

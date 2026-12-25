@@ -112,18 +112,23 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: var(--db-radius-md); background: var(--db-navy); color: #fff; font-size: 14px; box-shadow: var(--db-shadow-md); overflow-wrap: anywhere; translate: -50% 0; }
 .toast:empty { display: none; }
 
-/* Section navbar: a floating pill at the bottom of the screen */
-.tabs { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; z-index: 8; display: flex; gap: 4px; padding: 6px; background: var(--db-surface); border: 1px solid var(--db-border); border-radius: var(--db-radius-lg); box-shadow: 0 12px 32px -8px #11151C38, 0 2px 6px #11151C1A; }
-.tabs[hidden] { display: none; }
-.tabs a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--db-radius-md); color: var(--db-slate); font-size: 14px; font-weight: 500; white-space: nowrap; }
-.tabs a[aria-current] { background: var(--db-tint); color: var(--cobalt-deep); box-shadow: inset 0 0 0 1px var(--db-tint-border); }
+/* Section navbar: a floating pill at the bottom of the screen, with the next call beside it */
+.tabs { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; z-index: 8; display: flex; align-items: center; gap: 10px; width: max-content; }
+.tabs[hidden], .tabs [hidden] { display: none; }
+.tabs nav { display: flex; gap: 2px; padding: 5px; background: var(--db-surface); border: 1px solid var(--db-border); border-radius: var(--db-radius-pill); box-shadow: 0 12px 28px -8px #11151C33, 0 2px 6px #11151C14; }
+.tabs nav a { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; height: 48px; border-radius: var(--db-radius-pill); color: #6B7486; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.tabs nav a:not([aria-current]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabs nav a[aria-current] { padding: 0 14px; background: var(--db-tint); color: var(--cobalt-deep); box-shadow: inset 0 0 0 1px var(--db-tint-border); }
+.go { display: flex; flex: none; align-items: center; justify-content: center; width: 58px; height: 58px; border-radius: var(--db-radius-pill); background: var(--db-cobalt); color: #fff; box-shadow: 0 12px 24px -8px #11151C55; }
+@media (max-width: 374px) {
+  .tabs { gap: 6px; }
+  .tabs nav a { min-width: 38px; }
+  .tabs nav a[aria-current] { gap: 4px; padding: 0 8px; font-size: 12px; }
+  .go { width: 48px; height: 48px; }
+}
 .tabs:not([hidden]) ~ .foot { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
-#sessions, #assignments-title, .session { scroll-margin-top: 16px; }
-@media (max-width: 600px) {
-  .tabs { width: min(100% - 32px, 360px); bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .tabs a { flex: 1; flex-direction: column; gap: 2px; min-height: 50px; padding: 0; font-size: 12px; }
-}
+#sessions, #todos-title, #assignments-title, .session { scroll-margin-top: 16px; }
 
 
 @media (max-width: 760px) {
