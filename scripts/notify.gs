@@ -5,7 +5,7 @@
 const COURSE_FOLDER = 'PASTE_THE_COURSE_FOLDER_ID';
 const MENTEE = 'PASTE_THE_MENTEE_EMAIL';
 const SITE = 'https://daybook.akshayashokanpothan.com/';
-const FROM = 'Daybook <daybook@mail.akshayashokanpothan.com>'; // the domain must be verified in Resend
+const FROM = 'Daybook by Akshay Ashokan Pothan <daybook@mail.akshayashokanpothan.com>'; // the domain must be verified in Resend
 const ZONE = 'Asia/Kolkata';
 const DAYS_AHEAD = 14;
 
@@ -126,7 +126,7 @@ function send(to, subject, text) {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ from: FROM, to: [to], reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text }),
+    payload: JSON.stringify({ from: FROM, to: [to], reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan' }),
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() >= 300) throw new Error('Resend said: ' + response.getContentText());
