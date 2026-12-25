@@ -126,7 +126,7 @@ function send(to, subject, text) {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ from: FROM, to: [to], reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan' }),
+    payload: JSON.stringify({ from: FROM, to: [to], cc: to === MENTEE ? [Session.getEffectiveUser().getEmail()] : undefined, reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan' }),
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() >= 300) throw new Error('Resend said: ' + response.getContentText());
