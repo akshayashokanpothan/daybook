@@ -76,3 +76,14 @@ Follows the Daybook brand kit v1.0. `public/tokens.css`, `public/logo.svg` and `
 
 - New Drive files appear within about a minute.
 - "Completed" ticks are saved in the mentee's own browser, so you cannot see them and they do not follow them to another device.
+
+## Email the mentee (optional)
+
+`scripts/notify.gs` runs in your own Google account and sends through [Resend](https://resend.com). Every 15 minutes it checks for new notes, and for sessions moved, cancelled or added in the next 14 days.
+
+1. Open [script.google.com](https://script.google.com), create a project and paste in the file.
+2. Set `COURSE_FOLDER`, `MENTEE` and `FROM` at the top. The domain in `FROM` must be verified in Resend.
+3. Under **Project Settings > Script properties**, add `RESEND_API_KEY`.
+4. Run `setup` once and allow access. Notes that are already there are not emailed.
+
+Notes emails wait until the mentee can open the notes, and you are told if they cannot. Run `sendTest` to get the message yourself. To stop, delete the trigger under **Triggers**.
