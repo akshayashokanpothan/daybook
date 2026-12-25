@@ -89,6 +89,8 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .more a { display: inline-flex; align-items: center; min-height: 32px; color: var(--cobalt-deep); text-decoration: underline; text-decoration-color: #2563EB66; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .check { grid-column: 2 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 10px; min-height: 32px; padding-right: 12px; color: var(--db-slate); font-size: 14px; cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--db-cobalt); cursor: pointer; }
+.all { margin-top: 12px; }
+.all a { display: inline-block; padding: 10px 0; color: var(--db-cobalt); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .next { padding: 16px 18px; border: 1px dashed #9CA3AF; border-radius: var(--db-radius-lg); color: var(--db-slate); }
 
 .section { margin: var(--db-space-10) 0 var(--db-space-4); }

@@ -88,15 +88,15 @@ function upcomingHtml() {
 // The description's lines, with "•" lines shown as a list.
 const linesHtml = (text) => (text ? text.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, ''))}</p>`).join('') : '');
 
-function todosHtml() {
-  const list = course.todos ?? [];
+function todosHtml(limit) {
+  const list = (course.todos ?? []).slice(0, limit);
   if (!list.length) return '';
-  return `<h2 class="section" id="todos-title" tabindex="-1">Things to do</h2>
+  return `<h2 class="section" id="todos-title">${limit ? 'Latest to do' : 'Things to do'}</h2>
     <ul class="card resources assigned" aria-labelledby="todos-title">${list.map(({ name, description, files }) => {
     // The "Things to do" document repeats the lines shown here, so it gets no link of its own.
     const extra = description ? files.filter((f) => !/^things to do\b/i.test(f.name)) : files;
     return `<li class="task"><h3>${esc(name)}</h3>${linesHtml(description)}${extra.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
-  }).join('')}</ul>`;
+  }).join('')}</ul>${limit && course.todos.length > limit ? '<p class="all"><a href="#todo">See all things to do</a></p>' : ''}`;
 }
 
 function assignmentsHtml() {
@@ -114,35 +114,37 @@ function assignmentsHtml() {
   }).join('')}</ul>`;
 }
 
-// Highlights the section being read.
-function markTab() {
-  const links = [...$('tabs').querySelectorAll('nav a:not([hidden])')];
-  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-  const passed = links.filter((a, i) => !i || $(a.dataset.jump)?.getBoundingClientRect().top < 120);
-  const current = atEnd && scrollY ? links.at(-1) : passed.at(-1);
-  links.forEach((a) => (a === current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-}
-addEventListener('scroll', markTab, { passive: true });
+let shownTrack; // Sessions keeps the course you were last reading.
+const PAGES = { todo: 'To do', assignments: 'Assignments', sessions: 'Sessions' };
 
-function renderHome(trackId) {
-  const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
-  document.title = track ? `${describe(track).title} | Daybook` : 'Daybook';
-
-  const cards = `<nav class="courses" aria-label="Courses">${course.tracks.map((t) => {
-    const { title, days, summary } = describe(t);
-    return `<a class="card course" href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>
-      <div><h2>${esc(title)}</h2>${summary ? `<p>${esc(summary)}</p>` : ''}</div><strong>${t === track ? 'Viewing, ' : ''}${days} ${days === 1 ? 'day' : 'days'}</strong></a>`;
-  }).join('')}</nav>`;
-
+// Home is the dashboard; the other three tabs are pages of their own.
+function renderHome(page, trackId) {
+  const track = course.tracks.find((t) => t.id === (trackId ?? shownTrack)) ?? course.tracks[0];
+  shownTrack = track?.id;
+  document.title = PAGES[page] ? `${PAGES[page]} | Daybook` : 'Daybook';
   const extras = !course.extras.length ? '' : `<h2 class="section">More resources</h2>
     <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
+  const none = '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>';
 
-  main.innerHTML = HERO + (track
-    ? upcomingHtml() + latestHtml(track) + todosHtml() + assignmentsHtml() + cards + trackHtml(track)
-    : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
-  $('tab-todos').hidden = !course.todos?.length;
-  $('tabs').hidden = !track;
-  markTab();
+  if (page === 'todo') {
+    main.innerHTML = todosHtml() || `<h2 class="section" id="todos-title">Things to do</h2>
+      <section class="card nothing"><img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing to do yet.</p></div></section>`;
+  } else if (page === 'assignments') {
+    main.innerHTML = course.assignments?.length ? assignmentsHtml() : `<h2 class="section">Assignments</h2>
+      <section class="card nothing"><img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
+  } else if (page === 'sessions') {
+    const cards = `<nav class="courses" aria-label="Courses">${course.tracks.map((t) => {
+      const { title, days, summary } = describe(t);
+      return `<a class="card course" href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>
+        <div><h2>${esc(title)}</h2>${summary ? `<p>${esc(summary)}</p>` : ''}</div><strong>${t === track ? 'Viewing, ' : ''}${days} ${days === 1 ? 'day' : 'days'}</strong></a>`;
+    }).join('')}</nav>`;
+    main.innerHTML = `<h2 class="section">Sessions</h2>${track ? cards + trackHtml(track) : none}${extras}`;
+  } else {
+    const newest = course.todos?.length ? todosHtml(1) : '';
+    main.innerHTML = HERO + (track ? upcomingHtml() + latestHtml(track) : none) + newest;
+  }
+  $('tabs').hidden = false;
+  $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
 
 function trackHtml(track) {
@@ -292,22 +294,25 @@ async function load(id) {
   return body;
 }
 
-function paint(trackId) {
+function paint(page, trackId) {
   $('brand').href = link(course.id);
   $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
-  renderHome(trackId);
+  renderHome(page, trackId);
   $('profile').hidden = false;
   markJoin();
 }
 
 async function route({ force = false } = {}) {
-  const [folder, trackId] = readHash();
+  let [folder, trackId] = readHash();
+  // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
+  const page = PAGES[folder] ? folder : trackId ? 'sessions' : '';
+  if (PAGES[folder]) folder = '';
   if (folder === 'profile') {
     hideSplash();
     markJoin();
     return renderProfile();
   }
-  const id = folder || store.get('last', '') || document.documentElement.dataset.start || 'setup';
+  const id = folder || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
   if (id === 'setup') {
     course = null;
     $('brand').href = '#setup';
@@ -325,7 +330,7 @@ async function route({ force = false } = {}) {
     fetchedAt = 0;
   }
   if (course) {
-    paint(trackId);
+    paint(page, trackId);
     hideSplash();
   } else {
     main.innerHTML = '';
@@ -342,14 +347,16 @@ async function route({ force = false } = {}) {
   try {
     const fresh = await load(id);
     await splashSeen();
-    const [nowFolder, nowTrack] = readHash();
+    const [first, nowTrack] = readHash();
+    const nowFolder = PAGES[first] ? '' : first;
     if ((nowFolder || id) !== id) return;
     course = fresh;
-    if (JSON.stringify(fresh) !== before) paint(nowTrack);
+    if (JSON.stringify(fresh) !== before) paint(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
     hideSplash();
   } catch (error) {
     await splashSeen();
-    if ((readHash()[0] || id) !== id) return;
+    const [now] = readHash();
+    if ((PAGES[now] ? id : now || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || error === 'not_shared') {
@@ -406,10 +413,10 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('hashchange', (event) => {
-  // Switching course keeps your place; opening another folder starts at the top.
-  const folder = (url) => new URL(url).hash.split('/')[0];
+  // Switching course keeps your place; moving to another page starts at the top.
+  const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : b ? 'sessions' : a; };
   route();
-  if (folder(event.oldURL) !== folder(event.newURL)) scrollTo(0, 0);
+  if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
 });
 route();
 
