@@ -86,4 +86,4 @@ Follows the Daybook brand kit v1.0. `public/tokens.css`, `public/logo.svg` and `
 3. Under **Project Settings > Script properties**, add `RESEND_API_KEY`.
 4. Run `setup` once and allow access. Notes that are already there are not emailed.
 
-You are copied on every email the mentee gets. Notes emails wait until the mentee can open the notes, and you are told if they cannot. Run `sendTest` to get the message yourself. To stop, delete the trigger under **Triggers**.
+You are copied on every email the mentee gets. Notes emails wait until the mentee can open the notes, and you are told if they cannot. Run `sendTest` to get both emails yourself. To stop, delete the trigger under **Triggers**.

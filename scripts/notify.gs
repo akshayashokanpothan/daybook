@@ -31,6 +31,9 @@ function setup() {
 function sendTest() {
   const me = Session.getEffectiveUser().getEmail();
   sendNotes(me, { course: 'UX Mentorship', label: 'Day 1', title: '' });
+  const tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), ZONE, 'yyyy-MM-dd');
+  const at = (hour) => [hour, hour + 1].map((h) => Date.parse(tomorrow + 'T' + h + ':30:00+05:30'));
+  sendChanges(me, [{ course: 'UX Mentorship', before: [at(19)], after: [at(20)] }]);
 }
 
 // The trigger runs this. One check failing must not stop the other.
@@ -89,44 +92,74 @@ function checkCalendar() {
 
   const saved = JSON.parse(store.getProperty('calendar') || 'null');
   if (saved) {
-    const time = (ms) => Utilities.formatDate(new Date(ms), ZONE, 'h:mm a');
-    const when = (slots) => slots.map((s) => Utilities.formatDate(new Date(s[0]), ZONE, 'EEE d MMM') + ', ' + time(s[0]) + ' to ' + time(s[1])).join(' and ');
     const changes = [];
     const keys = Object.keys(Object.assign({}, saved.slots, found));
     keys.sort((a, b) => a.split('|')[1].localeCompare(b.split('|')[1]));
     keys.forEach((key) => {
-      const course = key.split('|')[0];
       // Days that were beyond the last look are new to us, not newly added.
       if (key.split('|')[1] >= dateOf(saved.until)) return;
       const before = (saved.slots[key] || []).filter((s) => s[0] > now);
       const after = found[key] || [];
-      if (JSON.stringify(before) === JSON.stringify(after)) return;
-      if (!before.length) changes.push(course + ' added: ' + when(after));
-      else if (!after.length) changes.push(course + ' cancelled: ' + when(before));
-      else changes.push(course + ' moved: ' + when(before) + '  →  ' + when(after));
+      if (JSON.stringify(before) !== JSON.stringify(after)) changes.push({ course: key.split('|')[0], before: before, after: after });
     });
-    if (changes.length) {
-      send(MENTEE, 'Your session timing has changed',
-        'Hi,\n\nThere is a change to your sessions (India time):\n\n' + changes.join('\n') + '\n\n' + SITE + '#' + COURSE_FOLDER);
-    }
+    if (changes.length) sendChanges(MENTEE, changes);
   }
   store.setProperty('calendar', JSON.stringify({ until: until, slots: found }));
 }
 
 function sendNotes(to, day) {
-  const name = day.label + ' ' + (day.title ? day.title + ' (' + day.course + ')' : day.course);
+  const name = day.label + ' of ' + day.course + (day.title ? ', ' + day.title + ',' : '');
+  const line = 'Notes from ' + name + ' are ready for you.';
   send(to, 'Your session notes are ready: ' + day.label + ', ' + day.course,
-    'Hi,\n\nYour session notes are ready to access for ' + name + '.\n\n' + SITE + '#' + COURSE_FOLDER);
+    'Hi,\n\n' + line + '\n\n' + SITE + '#' + COURSE_FOLDER,
+    template(day.label.replace(/ (\d)$/, ' 0$1'), 'Your session notes are ready', escapeHtml(line), '', 'Open notes'));
 }
 
-function send(to, subject, text) {
+// changes: [{ course, before: [[start, end]], after: [[start, end]] }]
+function sendChanges(to, changes) {
+  const date = (slot) => Utilities.formatDate(new Date(slot[0]), ZONE, 'EEE d MMM');
+  const times = (slots) => slots.map((s) => Utilities.formatDate(new Date(s[0]), ZONE, 'h:mm a') + ' to ' + Utilities.formatDate(new Date(s[1]), ZONE, 'h:mm a')).join(' and ') + ' IST';
+  const what = (c) => (!c.before.length ? 'added' : !c.after.length ? 'cancelled' : 'moved');
+  const lines = changes.map((c) => c.course + ' ' + what(c) + ', ' + date((c.after.length ? c.after : c.before)[0]) + ': ' +
+    (c.before.length ? times(c.before) : '') + (c.before.length && c.after.length ? '  →  ' : '') + (c.after.length ? times(c.after) : ''));
+  const boxes = changes.map((c) =>
+    '<div style="border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin:0 0 12px;text-align:left">' +
+    '<div style="font-weight:600">' + c.course + ', ' + date((c.after.length ? c.after : c.before)[0]) + '</div>' +
+    (c.before.length ? '<div style="color:#64748B;text-decoration:line-through">' + times(c.before) + '</div>' : '') +
+    '<div style="font-weight:700;color:#2563EB;font-size:18px">' + (c.after.length ? times(c.after) : 'Cancelled') + '</div></div>').join('');
+  const moved = changes.length === 1 && what(changes[0]) === 'moved';
+  send(to, 'Your session timing has changed',
+    'Hi,\n\nThere is a change to your sessions:\n\n' + lines.join('\n') + '\n\n' + SITE + '#' + COURSE_FOLDER,
+    template(moved ? 'New time' : 'Schedule update', 'Your session time has changed',
+      moved ? 'Here is the updated time for your next session.' : 'Here is what changed in your sessions.', boxes, 'View schedule'));
+}
+
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Tables and inline styles, because mail apps ignore most other layout. The images live on the site.
+function template(tag, heading, line, extra, button) {
+  const font = 'font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#0F1D4D';
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFF"><tr><td align="center" style="padding:24px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;' + font + '">' +
+    '<tr><td align="center" style="background:#DBEAFE;border-radius:15px 15px 0 0;padding:16px 0 0;line-height:0"><img src="' + SITE + 'email-kid.png" width="196" height="147" alt=""></td></tr>' +
+    '<tr><td align="center" style="padding:22px 24px 24px;font-size:16px;line-height:1.55">' +
+    '<span style="display:inline-block;background:#DBEAFE;color:#1D4ED8;font:bold 12px/1 Menlo,Consolas,monospace;padding:7px 10px;border-radius:8px">' + tag + '</span>' +
+    '<h1 style="font-size:22px;line-height:1.25;margin:14px 0 8px">' + heading + '</h1><p style="margin:0 0 16px">' + line + '</p>' + extra +
+    '<a href="' + SITE + '#' + COURSE_FOLDER + '" style="display:block;background:#2563EB;color:#FFFFFF;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:12px">' + button + '</a>' +
+    '</td></tr></table>' +
+    '<div style="margin-top:16px;' + font + ';font-weight:700;font-size:19px"><img src="' + SITE + 'email-logo.png" width="28" height="21" alt="" style="vertical-align:-3px;margin-right:8px">Daybook</div>' +
+    '<div style="font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#64748B;font-size:13px;line-height:1.6">A little better, every day.<br>Daybook by Akshay Ashokan Pothan</div>' +
+    '</td></tr></table>';
+}
+
+function send(to, subject, text, html) {
   const key = PropertiesService.getScriptProperties().getProperty('RESEND_API_KEY');
   if (!key) throw new Error('Add RESEND_API_KEY under Project Settings > Script properties.');
   const response = UrlFetchApp.fetch('https://api.resend.com/emails', {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ from: FROM, to: [to], cc: to === MENTEE ? [Session.getEffectiveUser().getEmail()] : undefined, reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan' }),
+    payload: JSON.stringify({ from: FROM, to: [to], cc: to === MENTEE ? [Session.getEffectiveUser().getEmail()] : undefined, reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan', html: html }),
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() >= 300) throw new Error('Resend said: ' + response.getContentText());
