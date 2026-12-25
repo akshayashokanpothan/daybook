@@ -1,5 +1,5 @@
-// Emails the mentee through Resend when a day's notes appear in the course folder, and when an upcoming
-// session is moved, cancelled or added in the mentor's calendar.
+// Emails the mentee through Resend when a day's notes or a new assignment appear in the course folder,
+// when an upcoming session is moved, cancelled or added in the mentor's calendar, and an hour before each one.
 // Runs in the mentor's own Google account (script.google.com). Run setup() once; see README.
 // The Resend key goes in Project Settings > Script properties as RESEND_API_KEY, never in this file.
 const COURSE_FOLDER = 'PASTE_THE_COURSE_FOLDER_ID';
@@ -34,6 +34,8 @@ function sendTest() {
   const tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), ZONE, 'yyyy-MM-dd');
   const at = (hour) => [hour, hour + 1].map((h) => Date.parse(tomorrow + 'T' + h + ':30:00+05:30'));
   sendChanges(me, [{ course: 'UX Mentorship', before: [at(19)], after: [at(20)] }]);
+  sendAssignment(me, 'Redraw a sign-up screen');
+  sendReminder(me, { course: 'UX Mentorship', start: at(19)[0] });
 }
 
 // The trigger runs this. One check failing must not stop the other.
@@ -42,7 +44,7 @@ function check() {
   if (!lock.tryLock(1000)) return;
   const errors = [];
   try {
-    [checkNotes, checkCalendar].forEach((job) => {
+    [checkNotes, checkCalendar, checkAssignments, checkReminders].forEach((job) => {
       try { job(); } catch (error) { errors.push(job.name + ': ' + error.message); }
     });
   } finally {
@@ -70,23 +72,32 @@ function checkNotes() {
   });
 }
 
+// This pair's sessions that have not started yet: [{ course, start, end }]
+function sessions(from, to) {
+  const pair = (name) => ((name.match(/\[[^\]]+\]/) || [''])[0]).toLowerCase().replace(/\s+/g, ' ');
+  const who = pair(DriveApp.getFolderById(COURSE_FOLDER).getName());
+  if (!who) return null;
+  return CalendarApp.getDefaultCalendar().getEvents(new Date(from), new Date(to))
+    .filter((event) => !event.isAllDayEvent() && event.getStartTime().getTime() > from && pair(event.getTitle()) === who)
+    .map((event) => {
+      const title = event.getTitle();
+      const course = /\bUX\b/i.test(title) ? 'UX Mentorship' : /\bUI\b/i.test(title) ? 'UI Mentorship' : 'Mentorship';
+      return { course: course, start: event.getStartTime().getTime(), end: event.getEndTime().getTime() };
+    });
+}
+
 // Compares each day's session times with what was there last time.
 function checkCalendar() {
   const store = PropertiesService.getScriptProperties();
-  const pair = (name) => ((name.match(/\[[^\]]+\]/) || [''])[0]).toLowerCase().replace(/\s+/g, ' ');
-  const who = pair(DriveApp.getFolderById(COURSE_FOLDER).getName());
-  if (!who) return;
   const now = Date.now();
   const until = now + DAYS_AHEAD * 86400000;
   const dateOf = (ms) => Utilities.formatDate(new Date(ms), ZONE, 'yyyy-MM-dd');
+  const list = sessions(now, until);
+  if (!list) return;
   const found = {};
-  CalendarApp.getDefaultCalendar().getEvents(new Date(now), new Date(until)).forEach((event) => {
-    const title = event.getTitle();
-    const start = event.getStartTime().getTime();
-    if (event.isAllDayEvent() || start <= now || pair(title) !== who) return;
-    const course = /\bUX\b/i.test(title) ? 'UX Mentorship' : /\bUI\b/i.test(title) ? 'UI Mentorship' : 'Mentorship';
-    const key = course + '|' + dateOf(start);
-    (found[key] = found[key] || []).push([start, event.getEndTime().getTime()]);
+  list.forEach((session) => {
+    const key = session.course + '|' + dateOf(session.start);
+    (found[key] = found[key] || []).push([session.start, session.end]);
   });
   Object.keys(found).forEach((key) => found[key].sort((a, b) => a[0] - b[0]));
 
@@ -105,6 +116,94 @@ function checkCalendar() {
     if (changes.length) sendChanges(MENTEE, changes);
   }
   store.setProperty('calendar', JSON.stringify({ until: until, slots: found }));
+}
+
+// The trigger runs every 15 minutes, so this arrives 55 to 70 minutes before the start.
+function checkReminders() {
+  const store = PropertiesService.getScriptProperties();
+  const now = Date.now();
+  // Forget reminders for sessions that have started.
+  store.getKeys().forEach((key) => {
+    if (key.indexOf('remind:') === 0 && Number(key.split(':')[1]) < now) store.deleteProperty(key);
+  });
+  (sessions(now, now + 70 * 60000) || []).forEach((session) => {
+    const key = 'remind:' + session.start + ':' + session.course;
+    // A moved session has a new start, so it is reminded again.
+    if (session.start > now + 70 * 60000 || store.getProperty(key)) return;
+    sendReminder(MENTEE, session);
+    store.setProperty(key, 'sent');
+  });
+}
+
+// Each file or folder in an "Assignments" folder is one assignment.
+function checkAssignments() {
+  const store = PropertiesService.getScriptProperties();
+  const first = !store.getProperty('tasksReady');
+  findAssignments(DriveApp.getFolderById(COURSE_FOLDER), 0).forEach((task) => {
+    const key = 'task:' + task.id;
+    const state = store.getProperty(key);
+    if (state === 'sent' || state === 'skipped') return;
+    // What was already there when this email was switched on is not announced.
+    if (first) return store.setProperty(key, 'skipped');
+    if (menteeCanOpen(task.item)) {
+      sendAssignment(MENTEE, task.name);
+      store.setProperty(key, 'sent');
+    } else if (state !== 'warned') {
+      send(Session.getEffectiveUser().getEmail(), 'Share the assignment ' + task.name,
+        'It is in Daybook, but ' + MENTEE + ' cannot open it yet. Share it and the email goes out by itself:\n\n' + task.item.getUrl());
+      store.setProperty(key, 'warned');
+    }
+  });
+  if (first) store.setProperty('tasksReady', 'yes');
+}
+
+const all = (iterator) => {
+  const items = [];
+  while (iterator.hasNext()) items.push(iterator.next());
+  return items;
+};
+
+function findAssignments(folder, depth) {
+  let tasks = [];
+  all(folder.getFolders()).forEach((child) => {
+    const name = child.getName();
+    if (/^\s*🔒/.test(name) || DAY.test(name)) return;
+    if (!/^assignments?$/i.test(name.replace(/^[^A-Za-z0-9]+/, '').trim())) {
+      if (depth < 3) tasks = tasks.concat(findAssignments(child, depth + 1));
+      return;
+    }
+    all(child.getFolders()).concat(all(child.getFiles())).forEach((item) => {
+      const title = item.getName();
+      // Lock a draft to keep it quiet. Untitled and empty items wait until they are filled in.
+      if (/^\s*🔒/.test(title) || /^untitled/i.test(title)) return;
+      let target = item;
+      const isFolder = !item.getMimeType;
+      if (isFolder && !item.getFiles().hasNext() && !item.getFolders().hasNext()) return;
+      if (!isFolder && item.getMimeType() === SHORTCUT) {
+        try {
+          target = item.getTargetMimeType() === FOLDER ? DriveApp.getFolderById(item.getTargetId()) : DriveApp.getFileById(item.getTargetId());
+        } catch (error) {
+          return;
+        }
+      }
+      tasks.push({ id: item.getId(), name: title.replace(/\.(pptx?|pdf|docx?|key|md|txt|xlsx?)$/i, ''), item: target });
+    });
+  });
+  return tasks;
+}
+
+function sendAssignment(to, name) {
+  send(to, 'New assignment: ' + name,
+    'Hi,\n\nYou have a new assignment: ' + name + '.\n\n' + SITE + '#' + COURSE_FOLDER,
+    template('Assignment', 'You have a new assignment', escapeHtml(name) + ' is waiting for you.', '', 'Open assignment'));
+}
+
+function sendReminder(to, session) {
+  const time = Utilities.formatDate(new Date(session.start), ZONE, 'h:mm a') + ' IST';
+  const line = session.course + ' starts at ' + time + '.';
+  send(to, 'Starting soon: ' + session.course + ' at ' + time,
+    'Hi,\n\n' + line + '\n\nJoin from Daybook: ' + SITE + '#' + COURSE_FOLDER,
+    template('In about an hour', 'Your session starts soon', line, '', 'Join from Daybook'));
 }
 
 function sendNotes(to, day) {
