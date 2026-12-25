@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook</title>
+<meta name="claude:search" content="Daybook is a light learning platform for one-on-one mentorship. It lists each session day by day from a Google Drive folder, with slides, notes and recordings that open in a built-in viewer, and lets a mentee mark days as done.">
+<meta name="description" content="Slides, notes and recordings from your mentorship sessions, day by day.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f3f5f8">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-skip>Skip to content</a>
+<header class="bar">
+  <a class="brand" id="brand" href="#"><img src="icon.svg" alt="" width="24" height="24"><span id="brand-name">Daybook</span></a>
+  <button class="btn" id="copy" type="button" hidden>Copy link</button>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer class="foot" id="foot"></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript>This page needs JavaScript to list the sessions.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

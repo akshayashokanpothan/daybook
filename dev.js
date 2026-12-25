@@ -1,0 +1,27 @@
+// Local server: static files from public/ plus the API function. `npm run dev`
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { GET } from './api/course.js';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const port = process.env.PORT ?? 3000;
+
+createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, 'http://localhost');
+  if (pathname === '/api/course') {
+    const reply = await GET({ url: req.url });
+    res.writeHead(reply.status, Object.fromEntries(reply.headers));
+    return res.end(await reply.text());
+  }
+  try {
+    const path = pathname === '/' ? 'index.html' : normalize(decodeURIComponent(pathname));
+    const body = await readFile(join(import.meta.dirname, 'public', path));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end('Not found');
+  }
+}).listen(port, () => console.log(`http://localhost:${port}`));
