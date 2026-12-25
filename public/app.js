@@ -57,9 +57,24 @@ function when(start, end) {
   return from <= Date.now() && Date.now() < new Date(end) ? 'Happening now' : `${day}, ${time}`;
 }
 
+// The saved copy can be hours old, so drop sessions that have ended since.
+const comingUp = () => (course?.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
+
+// The header's shortcut into the next session's call. It turns primary shortly before the start.
+function markJoin() {
+  const next = comingUp()[0];
+  const button = $('join');
+  button.hidden = !next?.meet;
+  if (button.hidden) return;
+  button.href = next.meet;
+  button.title = `${next.course}, ${when(next.start, next.end)}`;
+  button.classList.toggle('primary', Date.parse(next.start) - Date.now() < 10 * 60_000);
+  $('join-for').textContent = ` for ${button.title} (opens in a new tab)`;
+}
+document.addEventListener('visibilitychange', markJoin);
+
 function upcomingHtml() {
-  // The saved copy can be hours old, so drop sessions that have ended since.
-  const next = (course.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
+  const next = comingUp();
   if (!next.length) return '';
   // Only the next session gets a button. It turns primary shortly before the start.
   const [{ start, meet, course: name }] = next;
@@ -67,8 +82,7 @@ function upcomingHtml() {
   const join = meet ? `<a class="btn${soon ? ' primary' : ''}" href="${esc(meet)}" target="_blank" rel="noopener">${VIDEO}Join now<span class="sr"> for ${esc(name)}</span>${NEW_TAB}</a>` : '';
   return `<section class="card upcoming" aria-labelledby="upcoming-title">
     <h2 id="upcoming-title">Coming up</h2>
-    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>
-    <a class="all" href="#" data-jump="sessions">View all sessions</a>${join}
+    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>${join}
   </section>`;
 }
 
@@ -272,9 +286,9 @@ async function load(id) {
 
 function paint(trackId) {
   $('brand').href = link(course.id);
-  $('copy').hidden = course.id === SAMPLE;
   $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
   renderHome(trackId);
+  markJoin();
 }
 
 async function route({ force = false } = {}) {
@@ -283,9 +297,9 @@ async function route({ force = false } = {}) {
   if (id === 'setup') {
     course = null;
     $('brand').href = '#setup';
-    $('copy').hidden = true;
     $('foot').textContent = '';
     hideSplash();
+    markJoin();
     return renderSetup();
   }
   // Installing from here should open this course (see api/manifest.js).
@@ -301,6 +315,7 @@ async function route({ force = false } = {}) {
   } else {
     main.innerHTML = '';
     $('tabs').hidden = true;
+    markJoin();
     showSplash();
   }
   if (!force && Date.now() - fetchedAt < 60_000) return;
@@ -324,6 +339,7 @@ async function route({ force = false } = {}) {
     if (!course || error === 'not_shared') {
       course = null;
       try { localStorage.removeItem(`course:${id}`); } catch { /* private mode */ }
+      markJoin();
       renderProblem(typeof error === 'string' ? error : 'unknown');
       hideSplash();
     }
@@ -359,8 +375,8 @@ document.addEventListener('change', ({ target }) => {
   $('bar').style.setProperty('--done', `${(count / days) * 100}%`);
 });
 
-document.addEventListener('click', async (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], #copy');
+document.addEventListener('click', (event) => {
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.jump) {
@@ -369,11 +385,7 @@ document.addEventListener('click', async (event) => {
     $(hit.dataset.jump).scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
   } else if ('retry' in hit.dataset) route({ force: true });
   else if ('skip' in hit.dataset) main.focus();
-  else if ('sample' in hit.dataset) toast('This is a sample. With your folder, the file opens from Google Drive.');
-  else {
-    const url = `${location.origin}${location.pathname}${link(course.id)}`;
-    try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your mentee.'); } catch { toast(url); }
-  }
+  else toast('This is a sample. With your folder, the file opens from Google Drive.');
 });
 
 window.addEventListener('hashchange', (event) => {
