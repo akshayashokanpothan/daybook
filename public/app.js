@@ -56,7 +56,7 @@ function renderHome(trackId) {
     <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
 
   main.innerHTML = HERO + (track
-    ? cards + trackHtml(track)
+    ? latestHtml(track) + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
 }
 
@@ -69,32 +69,79 @@ function trackHtml(track) {
 
   return `<div class="course-head"><div><h2>${esc(title)}</h2>
       <div class="progress"><span id="count">${count} of ${days} completed</span><i id="bar" style="--done:${(count / days) * 100}%" data-days="${days}" aria-hidden="true"></i></div></div>
-      ${track.days.length > 1 ? `<a class="btn primary" href="#" data-jump="day-${latest.key}">Go to latest, Day ${latest.n}</a>` : ''}</div>
+      ${track.days.length > 1 ? `<a class="btn" href="#" data-jump="day-${latest.key}">Go to Day ${latest.n}</a>` : ''}</div>
     <ol class="sessions">${track.days.map((day) => sessionHtml(track, day, done)).join('')}${rest ? `<li class="next">${rest}</li>` : ''}</ol>`;
 }
 
-function sessionHtml(track, day, done) {
-  const key = `${track.id}/${day.key}`;
+function dayLabel(day) {
   const pad = (n) => String(n).padStart(2, '0');
-  const label = `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
-  // Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
+  return `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
+}
+
+const dayTitle = (day) => day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`);
+
+// Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
+function sortFiles(day) {
   const first = (kind) => {
     const files = day.files.filter((f) => f.kind === kind);
     return files.find((f) => !f.group && /\bday\b/i.test(f.name)) ?? files.find((f) => !f.group) ?? files[0];
   };
   const notes = first('notes');
   const slides = first('slides');
-  const others = day.files.filter((f) => f !== notes && f !== slides);
-  const action = (file, text) => (file
-    ? `<a class="btn" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}${OUT}</a>`
-    : `<span class="btn soon">${text} coming soon</span>`);
+  return { notes, slides, others: day.files.filter((f) => f !== notes && f !== slides) };
+}
+
+const action = (file, text, label, style = '') => (file
+  ? `<a class="btn ${style}" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}${OUT}</a>`
+  : `<span class="btn soon">${text} coming soon</span>`);
+
+// "25th Dec" or "Dec 25" as a timestamp. Folders rarely say the year, so take the one closest to today.
+export function parseDate(text, now = Date.now()) {
+  const day = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/i)?.[1];
+  const month = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(text.match(/[a-z]{3,}/i)?.[0].slice(0, 3).toLowerCase() ?? '?');
+  if (!day || month < 0 || month % 3) return null;
+  const year = new Date(now).getFullYear();
+  return [year - 1, year, year + 1]
+    .map((y) => new Date(y, month / 3, Number(day)).getTime())
+    .sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+}
+
+// The newest dated session that has files, across all courses. Days prepared ahead do not count yet.
+function findLatest(fallback) {
+  const dated = course.tracks
+    .flatMap((track) => track.days.map((day) => ({ track, day, time: parseDate(day.date) })))
+    .filter(({ day, time }) => day.files.length && time !== null && time <= Date.now())
+    .sort((a, b) => b.time - a.time || b.day.n - a.day.n);
+  const day = fallback.days.findLast((d) => d.files.length);
+  return dated[0] ?? (day ? { track: fallback, day } : null);
+}
+
+function latestHtml(selected) {
+  const latest = findLatest(selected);
+  if (!latest) return '';
+  const { track, day } = latest;
+  const label = dayLabel(day);
+  const { notes, slides } = sortFiles(day);
+  const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
+  return `<section class="card latest" aria-labelledby="latest-title">
+    <div class="info"><p class="kicker">Latest session</p>
+      <h2 id="latest-title">${esc(dayTitle(day))}</h2>
+      <p class="meta"><span class="day">${label}</span>${esc(describe(track).title)}</p>${detail ? `<p>${detail}</p>` : ''}</div>
+    <div class="row">${action(notes, 'Notes', label, slides ? '' : 'primary')}${action(slides, 'Slide deck', label, 'primary')}</div>
+  </section>`;
+}
+
+function sessionHtml(track, day, done) {
+  const key = `${track.id}/${day.key}`;
+  const label = dayLabel(day);
+  const { notes, slides, others } = sortFiles(day);
   const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
 
   return `<li class="card session" id="day-${day.key}" tabindex="-1">
     <span class="day">${label}</span>
-    <div class="info"><h3>${esc(day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`))}</h3>${detail ? `<p>${detail}</p>` : ''}
+    <div class="info"><h3>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
       ${others.length ? `<div class="more">${others.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}</div>` : ''}</div>
-    <div class="row">${action(notes, 'Notes')}${action(slides, 'Slide deck')}</div>
+    <div class="row">${action(notes, 'Notes', label)}${action(slides, 'Slide deck', label)}</div>
     <label class="check"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}>Completed<span class="sr">, ${label}</span></label>
   </li>`;
 }
