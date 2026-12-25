@@ -21,7 +21,7 @@ function setup() {
     store.setProperty('ready', 'yes');
   }
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('check').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('check').timeBased().everyMinutes(15).create();
   if (!store.getProperty('calendar')) checkCalendar();
   send(Session.getEffectiveUser().getEmail(), 'Daybook emails are on',
     'From now on, ' + MENTEE + ' gets an email when notes are added or a session time changes.');
@@ -118,7 +118,7 @@ function checkCalendar() {
   store.setProperty('calendar', JSON.stringify({ until: until, slots: found }));
 }
 
-// The trigger runs every 5 minutes, so this arrives 60 to 65 minutes before the start.
+// The trigger runs every 15 minutes, so this arrives 55 to 70 minutes before the start.
 function checkReminders() {
   const store = PropertiesService.getScriptProperties();
   const now = Date.now();
@@ -126,10 +126,10 @@ function checkReminders() {
   store.getKeys().forEach((key) => {
     if (key.indexOf('remind:') === 0 && Number(key.split(':')[1]) < now) store.deleteProperty(key);
   });
-  (sessions(now, now + 65 * 60000) || []).forEach((session) => {
+  (sessions(now, now + 70 * 60000) || []).forEach((session) => {
     const key = 'remind:' + session.start + ':' + session.course;
     // A moved session has a new start, so it is reminded again.
-    if (session.start > now + 65 * 60000 || store.getProperty(key)) return;
+    if (session.start > now + 70 * 60000 || store.getProperty(key)) return;
     sendReminder(MENTEE, session);
     store.setProperty(key, 'sent');
   });

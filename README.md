@@ -79,7 +79,7 @@ Follows the Daybook brand kit v1.0. `public/tokens.css`, `public/logo.svg` and `
 
 ## Email the mentee (optional)
 
-`scripts/notify.gs` runs in your own Google account and sends through [Resend](https://resend.com). Every 5 minutes it checks for new notes and assignments, and for sessions moved, cancelled or added in the next 14 days. About an hour before a session it sends a reminder.
+`scripts/notify.gs` runs in your own Google account and sends through [Resend](https://resend.com). Every 15 minutes it checks for new notes and assignments, and for sessions moved, cancelled or added in the next 14 days. About an hour before a session it sends a reminder.
 
 1. Open [script.google.com](https://script.google.com), create a project and paste in the file.
 2. Set `COURSE_FOLDER`, `MENTEE` and `FROM` at the top. The domain in `FROM` must be verified in Resend.
