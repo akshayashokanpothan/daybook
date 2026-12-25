@@ -85,7 +85,7 @@ function assignmentsHtml() {
 function markTab() {
   const links = [...$('tabs').querySelectorAll('a')];
   const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-  const passed = links.filter((a, i) => !i || $(a.dataset.jump)?.getBoundingClientRect().top < innerHeight * 0.4);
+  const passed = links.filter((a, i) => !i || $(a.dataset.jump)?.getBoundingClientRect().top < 120);
   const current = atEnd && scrollY ? links.at(-1) : passed.at(-1);
   links.forEach((a) => (a === current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
 }
