@@ -104,7 +104,7 @@ test('API: signs in as a service account, and survives an unshared calendar', as
 });
 
 test('upcoming sessions: only this pair, future, with no private details', () => {
-  const at = (summary, day, extra = {}) => ({ summary, start: { dateTime: `2030-01-0${day}T19:30:00+05:30` }, end: { dateTime: `2030-01-0${day}T20:30:00+05:30` }, hangoutLink: 'secret', ...extra });
+  const at = (summary, day, extra = {}) => ({ summary, start: { dateTime: `2030-01-0${day}T19:30:00+05:30` }, end: { dateTime: `2030-01-0${day}T20:30:00+05:30` }, hangoutLink: 'https://meet.google.com/abc-defg-hij', description: 'secret', ...extra });
   const events = [
     at('Deep Dive into UI & Figma 1:1 [Mo & Ann]', 3),
     at('Deep Dive into UX 1:1 [Mo & Ann]', 2),
@@ -115,6 +115,7 @@ test('upcoming sessions: only this pair, future, with no private details', () =>
   ];
   const out = upcomingSessions(events, 'Design 1:1 [Mo & Ann]', Date.parse('2030-01-01T21:00:00+05:30'));
   assert.deepEqual(out.map((s) => s.course), ['UX Mentorship', 'UI Mentorship']);
-  assert.deepEqual(Object.keys(out[0]), ['start', 'end', 'course']);
+  assert.deepEqual(Object.keys(out[0]), ['start', 'end', 'course', 'meet']);
+  assert.equal(upcomingSessions([at('1:1 [Mo & Ann]', 2, { hangoutLink: 'javascript:alert(1)' })], '[Mo & Ann]', 0)[0].meet, undefined);
   assert.deepEqual(upcomingSessions(events, 'A folder with no names'), []);
 });

@@ -56,9 +56,13 @@ function upcomingHtml() {
   // The saved copy can be hours old, so drop sessions that have ended since.
   const next = (course.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
   if (!next.length) return '';
+  // Only the next session gets a button. It turns primary shortly before the start.
+  const [{ start, meet, course: name }] = next;
+  const soon = Date.parse(start) - Date.now() < 10 * 60_000;
+  const join = meet ? `<a class="btn${soon ? ' primary' : ''}" href="${esc(meet)}" target="_blank" rel="noopener">Join now<span class="sr"> for ${esc(name)}</span>${NEW_TAB}${OUT}</a>` : '';
   return `<section class="card upcoming" aria-labelledby="upcoming-title">
     <h2 id="upcoming-title">Coming up</h2>
-    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>
+    <ul>${next.map((s) => `<li><time datetime="${esc(s.start)}">${esc(when(s.start, s.end))}</time><span>${esc(s.course)}</span></li>`).join('')}</ul>${join}
   </section>`;
 }
 
