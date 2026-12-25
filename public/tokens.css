@@ -1,0 +1,48 @@
+:root {
+  --db-cobalt: #2563EB;
+  --db-sky: #60A5FA;
+  --db-mist: #DBEAFE;
+  --db-canvas: #F8FAFF;
+  --db-slate: #64748B;
+  --db-navy: #0F1D4D;
+  --db-white: #FFFFFF;
+  --db-border: #E2E8F0;
+  --db-surface: #FFFFFF;
+  --db-surface-muted: #F1F5F9;
+  --db-success: #15803D;
+  --db-warning: #B45309;
+  --db-danger: #B91C1C;
+
+  --db-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --db-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --db-radius-sm: 8px;
+  --db-radius-md: 12px;
+  --db-radius-lg: 16px;
+  --db-radius-xl: 20px;
+  --db-radius-pill: 999px;
+
+  --db-space-1: 4px;
+  --db-space-2: 8px;
+  --db-space-3: 12px;
+  --db-space-4: 16px;
+  --db-space-5: 20px;
+  --db-space-6: 24px;
+  --db-space-8: 32px;
+  --db-space-10: 40px;
+  --db-space-12: 48px;
+  --db-space-16: 64px;
+
+  --db-shadow-sm: 0 1px 2px rgba(15, 29, 77, .05);
+  --db-shadow-md: 0 8px 24px rgba(15, 29, 77, .07);
+}
+
+[data-theme="dark"] {
+  --db-canvas: #08132F;
+  --db-surface: #0F1D4D;
+  --db-surface-muted: #172957;
+  --db-border: #263B6B;
+  --db-navy: #F8FAFF;
+  --db-slate: #B7C4DA;
+  --db-mist: #1C376E;
+}

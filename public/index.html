@@ -4,24 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daybook</title>
-<meta name="claude:search" content="Daybook is a light learning platform for one-on-one mentorship. It lists each session day by day from a Google Drive folder, with slides, notes and recordings that open in a built-in viewer, and lets a mentee mark days as done.">
-<meta name="description" content="Slides, notes and recordings from your mentorship sessions, day by day.">
+<meta name="claude:search" content="Daybook is a light companion for one-on-one product design mentorship. It lists UX and UI sessions day by day from a Google Drive folder, links each day's notes and slide deck, and lets a mentee mark sessions as completed.">
+<meta name="description" content="A little better, every day. Notes and slide decks from your one-on-one mentorship, day by day.">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#f3f5f8">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#F8FAFF">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <a class="skip" href="#main" data-skip>Skip to content</a>
-<header class="bar">
-  <a class="brand" id="brand" href="#"><img src="icon.svg" alt="" width="24" height="24"><span id="brand-name">Daybook</span></a>
-  <button class="btn" id="copy" type="button" hidden>Copy link</button>
-</header>
-<main id="main" tabindex="-1"></main>
-<footer class="foot" id="foot"></footer>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" id="brand" href="#"><img src="logo.svg" alt="" width="40" height="30">Daybook</a>
+    <button class="btn" id="copy" type="button" hidden>Copy link</button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="foot"><span>A little better, every day. Mentorship by Akshay Ashokan Pothan.</span><span id="foot"></span></footer>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<noscript>This page needs JavaScript to list the sessions.</noscript>
+<noscript>Daybook needs JavaScript to list your sessions.</noscript>
 <script type="module" src="app.js"></script>
 </body>
 </html>

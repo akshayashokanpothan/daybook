@@ -1,27 +1,29 @@
 # Daybook
 
-A light learning platform for one-on-one mentorship. Paste a Google Drive folder link and the sessions appear day by day, with slides, notes and recordings in a built-in viewer.
+A light learning platform for one-on-one mentorship. Paste a Google Drive folder link and the sessions appear day by day, each with its notes and slide deck.
 
 Drive is the only storage. There is no database, no framework, no build step and no npm dependency.
 
 ```
 Google Drive folder  ->  api/course.js  ->  public/app.js
-(your files)             (reads names,      (home page and viewer;
-                          holds the key)     files open from Drive)
+(your files)             (reads names,      (home page; files
+                          holds the key)     open in Drive)
 ```
 
 ## Your folder
 
 ```
 Deep Dive into Product Design 1:1     <- paste this link
-  UX Deep Dive                        <- becomes a tab
+  UX Deep Dive                        <- becomes a course
     Day 1 (21st Dec)                  <- becomes a day
       Mindset.pptx
       Session notes
-    Day 2 - Personas                  <- "Personas" becomes the day's title
+    Day 2 (22nd Dec) - Personas       <- "Personas" becomes the day's title
   UI Deep Dive
   🔒 Assignments                      <- a name starting with 🔒 is left out
 ```
+
+A day folder's description in Drive (right-click > File information > Details) becomes the line under its title. Course names and planned lengths are in `public/courses.js`.
 
 You can also paste the link of a single course folder. Shortcuts work. Files outside a day folder appear under "More resources".
 
@@ -37,7 +39,7 @@ In [Google Cloud Console](https://console.cloud.google.com), create a project an
 3. In Drive, share the course folder as Viewer with the service account's email and with your mentee's Google account.
 4. A shortcut only points to a file, so share the original file with your mentee too.
 
-Mentees must be signed in to Google. Safari and some privacy settings block signed-in previews; "Open in Drive" still works.
+Mentees must be signed in to that Google account to open files.
 
 **Link-shared folder (simplest)**
 1. Create an API key and restrict it to the Google Drive API.
@@ -58,13 +60,11 @@ npm test
 
 Node 20.12 or later. To deploy, import the repository in Vercel, add the environment variable, and deploy.
 
-## Change the branding
+## Branding
 
-- Logo: `public/icon.svg`
-- Colours and fonts: the variables at the top of `public/styles.css` (Resigna Trace, light theme)
-- Name: `APP` in `public/app.js`, and the title and header in `public/index.html`
+Follows the Daybook brand kit v1.0. `public/tokens.css`, `public/logo.svg` and `public/favicon.svg` are copied from it unchanged.
 
 ## Good to know
 
 - New Drive files appear within about a minute.
-- "Done" ticks are saved in the mentee's own browser, so you cannot see them and they do not follow them to another device.
+- "Completed" ticks are saved in the mentee's own browser, so you cannot see them and they do not follow them to another device.

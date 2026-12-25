@@ -11,7 +11,7 @@ const file = (id, name, mimeType = 'application/pdf') => ({ id, name, mimeType }
 
 const DRIVE = {
   root: [folder('ui', '🎨 UI Deep Dive'), folder('ux', '🧠 UX Deep Dive'), folder('lock', '🔒 Assignments'), file('w', 'Welcome.pdf')],
-  ux: [folder('d10', 'Day 10 (3rd Jan)'), folder('d2', 'Day 2 - Personas'), folder('d1', 'Day 1 (21st Dec)')],
+  ux: [folder('d10', 'Day 10 (3rd Jan)'), { ...folder('d2', 'Day 2 (22nd Dec) - Personas'), description: 'Who we design for.' }, folder('d1', 'Day 1 (21st Dec)')],
   ui: [folder('u1', 'Day 1 (25th Dec)')],
   lock: [file('secret', 'Answers.pdf')],
   d1: [
@@ -43,6 +43,8 @@ test('builds tracks and days, follows shortcuts, hides locked folders', async ()
   assert.deepEqual(course.tracks.map((t) => t.id), ['ux', 'ui']);
   assert.deepEqual(course.tracks[0].days.map((d) => d.n), [1, 2, 10]);
   assert.deepEqual(course.tracks[0].days[0].files.map((f) => [f.id, f.kind]), [['p', 'slides'], ['real', 'notes']]);
+  const { title, date, description } = course.tracks[0].days[1];
+  assert.deepEqual([title, date, description], ['Personas', '22nd Dec', 'Who we design for.']);
   assert.equal(course.tracks[1].days[0].files[0].group, 'Homework');
   assert.deepEqual(course.extras.map((f) => f.id), ['w']);
   assert.ok(!JSON.stringify(course).match(/Assignments|Answers/));

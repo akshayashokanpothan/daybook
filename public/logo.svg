@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-labelledby="title desc">
+<title id="title">Daybook stacked open book</title><desc id="desc">A layered open book symbol in cobalt blue.</desc>
+<path d="M24 48c28-12 55-10 82 7v92c-27-17-54-19-82-7V48Z" fill="#BFDBFE"/>
+<path d="M106 55c27-17 54-19 82-7v92c-28-12-55-10-82 7V55Z" fill="#60A5FA"/>
+<path d="M106 55c19-24 42-37 69-40 5-1 9 3 8 8l-12 77c-2 12-8 20-19 25l-46 22V55Z" fill="#3B82F6"/>
+<path d="M175 15c5-1 9 3 8 8l-12 77c-2 12-8 20-19 25l-46 22v19l70-29c12-5 19-14 21-27l13-83c1-7-5-12-12-11l-23 4Z" fill="#1D4ED8"/>
+<path d="M24 140c28-12 55-10 82 7 27-17 54-19 82-7l-26 15c-20-6-39-2-56 8-17-10-36-14-56-8l-26-15Z" fill="#1E40AF"/>
+<path d="M106 55v92" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+</svg>

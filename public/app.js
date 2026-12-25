@@ -1,123 +1,99 @@
-// Routes live in the hash:  #folder  #folder/track  #folder/track/day/file
-const APP = 'Daybook';
-const MENTOR = 'Akshay Ashokan Pothan';
+// Routes live in the hash:  #folder  or  #folder/track
+import COURSES from './courses.js';
+
 const SAMPLE = 'sample';
 
 const $ = (id) => document.getElementById(id);
 const main = $('main');
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const link = (...parts) => `#${parts.map(encodeURIComponent).join('/')}`;
+const readHash = () => location.hash.slice(1).split('/').map(decodeURIComponent);
 const store = {
   get: (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
   set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
 };
 
-const icon = (path) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
-const ICONS = {
-  slides: icon('<path d="M3 4h18M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4M12 16v3M8 21l4-3 4 3"/>'),
-  notes: icon('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/>'),
-  recording: icon('<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>'),
-  other: icon('<path d="M4 6a2 2 0 0 1 2-2h3l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>'),
-  next: icon('<path d="m9 6 6 6-6 6"/>'),
-  back: icon('<path d="m15 6-6 6 6 6"/>'),
-};
-const KIND = { slides: 'Slides', notes: 'Notes', recording: 'Recording', other: 'File' };
-const OPEN = { slides: 'Open slides', notes: 'Read notes', recording: 'Watch recording', other: 'Open file' };
-
-const plain = (name) => name.replace(/^[^\p{L}\p{N}]+/u, '');
-const dayLabel = (day) => `Day ${day.n}${day.to ? ` to ${day.to}` : ''}`;
-const hue = (day) => `h${(day.n - 1 + 5) % 5}`;
-// "Course 1:1 [A & B]" reads better as a title with the names below it.
-function courseTitle(name) {
-  const [, title, people] = plain(name).match(/^(.*?)\s*\[([^\]]+)\]\s*$/) ?? [null, plain(name), ''];
-  return { title, people };
-}
+const OUT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
+const NEW_TAB = '<span class="sr"> (opens in a new tab)</span>';
+const HERO = `<div class="hero"><h1>Your learning, day by day.</h1>
+  <p>A focused space for your one-on-one product design mentorship. Follow each session, access notes and slide decks, and revisit anytime.</p></div>`;
 
 const doneKey = (courseId) => `done:${courseId}`;
 const doneSet = (courseId) => new Set(store.get(doneKey(courseId), []));
 
-function fileRow(course, track, day, file, current) {
-  const detail = [KIND[file.kind], file.group].filter(Boolean).join(' · ');
-  return `<li><a class="file" href="${link(course.id, track, day, file.id)}" title="${esc(file.fullName)}"${current ? ' aria-current="page"' : ''}>
-    <span class="ic">${ICONS[file.kind]}</span><span><b>${esc(file.name)}</b><small>${esc(detail)}</small></span>${current === undefined ? `<span class="go">${ICONS.next}</span>` : ''}</a></li>`;
+// The planned title and length when the folder is a known course, else what Drive says.
+function describe(track) {
+  const plan = COURSES.find((c) => c.match.test(track.name));
+  const last = Math.max(...track.days.map((day) => day.to ?? day.n));
+  return {
+    title: plan?.title ?? track.name.replace(/^[^\p{L}\p{N}]+/u, ''),
+    days: Math.max(plan?.days ?? 0, last),
+    last,
+    summary: plan?.summary ?? '',
+  };
 }
 
-function renderHome(course, trackId) {
-  const { title, people } = courseTitle(course.name);
-  const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
-  document.title = `${title} | ${APP}`;
+function driveUrl({ id, mime }) {
+  const app = { document: 'document', presentation: 'presentation', spreadsheet: 'spreadsheets' }[mime.split('google-apps.')[1]];
+  return app ? `https://docs.google.com/${app}/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+}
 
-  const tabs = course.tracks.length < 2 ? '' : `<nav class="tabs" aria-label="Courses">${course.tracks.map((t) => `
-    <a href="${link(course.id, t.id)}"${t === track ? ' aria-current="page"' : ''}>${esc(plain(t.name))} <small>${t.days.length}<span class="sr"> days</span></small></a>`).join('')}</nav>`;
+const openAttrs = (file) => (course.id === SAMPLE
+  ? `href="${link(SAMPLE)}" data-sample`
+  : `href="${driveUrl(file)}" target="_blank" rel="noopener"`) + ` title="${esc(file.fullName)}"`;
+
+function renderHome(trackId) {
+  const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
+  document.title = track ? `${describe(track).title} | Daybook` : 'Daybook';
+
+  const cards = `<nav class="courses" aria-label="Courses">${course.tracks.map((t) => {
+    const { title, days, summary } = describe(t);
+    return `<a class="card course" href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>
+      <div><h2>${esc(title)}</h2>${summary ? `<p>${esc(summary)}</p>` : ''}</div><strong>${t === track ? 'Viewing, ' : ''}${days} ${days === 1 ? 'day' : 'days'}</strong></a>`;
+  }).join('')}</nav>`;
 
   const extras = !course.extras.length ? '' : `<h2 class="section">More resources</h2>
-    <ul class="card">${course.extras.map((f) => fileRow(course, 'more', '-', f)).join('')}</ul>`;
+    <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
 
-  main.innerHTML = `<div class="head"><h1>${esc(title)}</h1>${people ? `<p class="muted">${esc(people)}</p>` : ''}</div>
-    ${tabs}${track ? trackHtml(course, track) : `<div class="card" style="margin-top:24px"><p class="none">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p></div>`}${extras}`;
+  main.innerHTML = HERO + (track
+    ? cards + trackHtml(track)
+    : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
 }
 
-function trackHtml(course, track) {
+function trackHtml(track) {
+  const { title, days, last } = describe(track);
   const done = doneSet(course.id);
-  const isDone = (day) => done.has(`${track.id}/${day.key}`);
+  const count = track.days.filter((day) => done.has(`${track.id}/${day.key}`)).length;
   const latest = track.days.findLast((day) => day.files.length) ?? track.days.at(-1);
-  const kinds = new Map(latest.files.map((f) => [f.kind, f]).reverse());
-  const actions = ['slides', 'notes', 'recording', 'other'].filter((k) => kinds.has(k)).slice(0, 2);
+  const rest = last >= days ? '' : last + 1 === days ? `Day ${days} is coming soon.` : `Days ${last + 1} to ${days} are coming soon.`;
 
-  return `<section class="latest ${hue(latest)}" aria-label="Latest session">
-      <div><p>Latest session${latest.date ? `, ${esc(latest.date)}` : ''}</p>
-        <h2>${dayLabel(latest)}${latest.title ? `: ${esc(latest.title)}` : ''}</h2>
-        <div class="row">${actions.map((k, i) => `<a class="btn${i ? '' : ' primary'}" href="${link(course.id, track.id, latest.key, kinds.get(k).id)}">${OPEN[k]}</a>`).join('')}</div></div>
-      <div class="progress"><p id="count">${track.days.filter(isDone).length} of ${track.days.length} done</p>
-        <div class="track">${track.days.map((day) => `<a class="${hue(day)}${isDone(day) ? ' done' : ''}" href="#" data-jump="day-${day.key}" aria-label="Go to ${dayLabel(day)}">${day.n}</a>`).join('')}</div></div>
-    </section>
-    <ol class="days">${track.days.map((day) => `
-      <li class="day ${hue(day)}" id="day-${day.key}">
-        <div class="day-id"><h2>${dayLabel(day)}</h2>${day.date ? `<span class="muted">${esc(day.date)}</span>` : ''}
-          <label class="check"><input type="checkbox" data-done="${esc(`${track.id}/${day.key}`)}"${isDone(day) ? ' checked' : ''}>Done<span class="sr"> with ${dayLabel(day)}</span></label></div>
-        <div class="day-main">${day.title ? `<h3>${esc(day.title)}</h3>` : ''}${day.files.length
-          ? `<ul>${day.files.map((f) => fileRow(course, track.id, day.key, f)).join('')}</ul>`
-          : '<p class="none">Nothing added yet.</p>'}</div>
-      </li>`).join('')}</ol>`;
+  return `<div class="course-head"><div><h2>${esc(title)}</h2>
+      <div class="progress"><span id="count">${count} of ${days} completed</span><i id="bar" style="--done:${(count / days) * 100}%" data-days="${days}" aria-hidden="true"></i></div></div>
+      ${track.days.length > 1 ? `<a class="btn primary" href="#" data-jump="day-${latest.key}">Go to latest, Day ${latest.n}</a>` : ''}</div>
+    <ol class="sessions">${track.days.map((day) => sessionHtml(track, day, done)).join('')}${rest ? `<li class="next">${rest}</li>` : ''}</ol>`;
 }
 
-function driveUrls({ id, mime }) {
-  const app = { document: 'document', presentation: 'presentation', spreadsheet: 'spreadsheets' }[mime.split('google-apps.')[1]];
-  const base = app ? `https://docs.google.com/${app}/d/${id}` : `https://drive.google.com/file/d/${id}`;
-  return { preview: `${base}/preview`, open: app ? `${base}/edit` : `${base}/view` };
-}
+function sessionHtml(track, day, done) {
+  const key = `${track.id}/${day.key}`;
+  const pad = (n) => String(n).padStart(2, '0');
+  const label = `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
+  // The day's own notes and deck get the two buttons; anything else is listed below the title.
+  const first = (kind) => day.files.find((f) => f.kind === kind && !f.group) ?? day.files.find((f) => f.kind === kind);
+  const notes = first('notes');
+  const slides = first('slides');
+  const others = day.files.filter((f) => f !== notes && f !== slides);
+  const action = (file, text) => (file
+    ? `<a class="btn" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}${OUT}</a>`
+    : `<span class="btn soon">${text} coming soon</span>`);
+  const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
 
-function renderViewer(course, trackId, dayKey, fileId) {
-  const more = trackId === 'more';
-  const track = course.tracks.find((t) => t.id === trackId);
-  const day = more ? { n: 1, files: course.extras } : track?.days.find((d) => d.key === dayKey);
-  const file = day?.files.find((f) => f.id === fileId);
-  if (!file) return location.replace(link(course.id));
-
-  const label = more ? 'More resources' : dayLabel(day);
-  const home = more ? link(course.id) : link(course.id, track.id);
-  const index = more ? -1 : track.days.indexOf(day);
-  const step = (offset, text) => {
-    const other = more ? null : track.days[index + offset];
-    return other?.files.length ? `<a class="btn" href="${link(course.id, track.id, other.key, other.files[0].id)}">${text}</a>` : '';
-  };
-  const urls = driveUrls(file);
-  document.title = `${file.name}, ${label} | ${APP}`;
-  main.classList.add('view');
-  main.innerHTML = `<div class="viewer ${hue(day)}">
-    <nav class="side" aria-label="${esc(label)}">
-      <a class="back" href="${home}">${ICONS.back}All sessions</a>
-      <h2>${esc(label)}</h2>
-      <ul>${day.files.map((f) => fileRow(course, trackId, dayKey, f, f === file)).join('')}</ul>
-      <div class="row">${step(-1, 'Previous day')}${step(1, 'Next day')}</div>
-    </nav>
-    <section class="stage">
-      <div class="stage-bar"><h1>${esc(file.name)}</h1>${course.id === SAMPLE ? '' : `<a class="btn" href="${esc(urls.open)}" target="_blank" rel="noopener">Open in Drive</a>`}</div>
-      ${course.id === SAMPLE
-        ? `<div class="sample"><h2>${esc(file.name)}</h2><p>This is a sample file. With your own folder, the ${KIND[file.kind].toLowerCase()} from Google Drive open here.</p></div>`
-        : `<iframe src="${esc(urls.preview)}" title="${esc(file.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`}
-    </section></div>`;
-  main.querySelector('.side [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  return `<li class="card session" id="day-${day.key}" tabindex="-1">
+    <span class="day">${label}</span>
+    <div class="info"><h3>${esc(day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`))}</h3>${detail ? `<p>${detail}</p>` : ''}
+      ${others.length ? `<div class="more">${others.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}</div>` : ''}</div>
+    <div class="row">${action(notes, 'Notes')}${action(slides, 'Slide deck')}</div>
+    <label class="check"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}>Completed<span class="sr">, ${label}</span></label>
+  </li>`;
 }
 
 const PROBLEMS = {
@@ -131,22 +107,22 @@ const PROBLEMS = {
 
 function renderProblem(code) {
   const [title, help] = PROBLEMS[code] ?? PROBLEMS.unknown;
-  document.title = `${title} | ${APP}`;
-  main.innerHTML = `<div class="setup"><div class="head"><h1>${title}</h1><p class="muted">${help}</p></div>
-    <div class="row" style="margin-top:20px"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
+  document.title = `${title} | Daybook`;
+  main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
+    <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
 }
 
 function renderSetup() {
-  document.title = APP;
+  document.title = 'Daybook';
   main.innerHTML = `<div class="setup">
-    <div class="head"><h1>Turn a Drive folder into a course</h1><p class="muted">Paste your Google Drive folder link. The sessions appear day by day, and stay in Drive.</p></div>
-    <form novalidate><label for="folder">Google Drive folder link</label>
+    <div class="hero"><h1>Open your Daybook</h1><p>Paste the Google Drive folder link for your mentorship. Sessions appear day by day, and the files stay in Drive.</p></div>
+    <form class="card" novalidate><label for="folder">Google Drive folder link</label>
       <input id="folder" name="folder" type="url" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" aria-describedby="folder-err">
       <p class="err" id="folder-err" role="alert"></p>
-      <div class="row"><button class="btn primary">Show sessions</button><a class="btn" href="#${SAMPLE}">See a sample course</a></div></form>
-    <ol><li><b>Name folders by day.</b> “Day 1 (21st Dec)” or “Day 4 - Personas” both work.</li>
-      <li><b>Drop in slides, notes and recordings.</b> New files show up here within a minute.</li>
-      <li><b>Keep something private.</b> Start its name with 🔒 and the site leaves it out.</li></ol></div>`;
+      <div class="row"><button class="btn primary">Show sessions</button><a class="btn" href="#${SAMPLE}">See a sample</a></div></form>
+    <ul><li><b>Name folders by day</b>“Day 4 (24th Dec) - Personas” gives a day, a date and a title. The folder’s description in Drive becomes the line below.</li>
+      <li><b>Add notes and slide decks</b>New files show up here within a minute.</li>
+      <li><b>Hide something from the list</b>Start its name with 🔒. Its sharing in Drive stays the same.</li></ul></div>`;
 }
 
 export function folderId(text) {
@@ -167,36 +143,29 @@ async function load(id) {
   return body;
 }
 
-function paint(parts) {
-  main.className = '';
+function paint(trackId) {
   $('brand').href = link(course.id);
-  $('brand-name').textContent = APP;
   $('copy').hidden = course.id === SAMPLE;
-  $('foot').innerHTML = `<span>${APP}, mentorship by ${MENTOR}</span><div>${course.id === SAMPLE ? '' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a></div>`;
-  $('foot').hidden = parts.length === 4;
-  if (parts.length === 4) renderViewer(course, ...parts.slice(1));
-  else renderHome(course, parts[1]);
+  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
+  renderHome(trackId);
 }
 
 async function route({ force = false } = {}) {
-  const parts = location.hash.slice(1).split('/').map(decodeURIComponent);
-  const id = parts[0] || store.get('last', '') || document.documentElement.dataset.start || 'setup';
+  const [folder, trackId] = readHash();
+  const id = folder || store.get('last', '') || document.documentElement.dataset.start || 'setup';
   if (id === 'setup') {
     course = null;
-    main.className = '';
     $('brand').href = '#setup';
-    $('brand-name').textContent = APP;
     $('copy').hidden = true;
-    $('foot').hidden = false;
-    $('foot').innerHTML = `<span>${APP}, mentorship by ${MENTOR}</span>`;
+    $('foot').textContent = '';
     return renderSetup();
   }
   if (course?.id !== id) {
     course = id === SAMPLE ? null : store.get(`course:${id}`, null);
     fetchedAt = 0;
   }
-  if (course) paint(parts);
-  else main.innerHTML = `<p class="sr" role="status">Loading sessions</p><div class="days" aria-hidden="true">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
+  if (course) paint(trackId);
+  else main.innerHTML = `${HERO}<p class="sr" role="status">Loading sessions</p><div class="sessions" aria-hidden="true">${'<div class="card skeleton"></div>'.repeat(3)}</div>`;
   if (!force && Date.now() - fetchedAt < 60_000) return;
 
   // Show the saved copy first, then redraw only if Drive has changed.
@@ -204,18 +173,16 @@ async function route({ force = false } = {}) {
   const before = JSON.stringify(course);
   try {
     const fresh = await load(id);
-    const now = location.hash.slice(1).split('/').map(decodeURIComponent);
-    if ((now[0] || id) !== id) return;
+    const [nowFolder, nowTrack] = readHash();
+    if ((nowFolder || id) !== id) return;
     course = fresh;
-    // A redraw would restart an open file, so leave the viewer alone.
-    if (JSON.stringify(fresh) !== before && !(before !== 'null' && now.length === 4)) paint(now);
+    if (JSON.stringify(fresh) !== before) paint(nowTrack);
   } catch (error) {
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || error === 'not_shared') {
       course = null;
       try { localStorage.removeItem(`course:${id}`); } catch { /* private mode */ }
-      main.className = '';
       renderProblem(typeof error === 'string' ? error : 'unknown');
     }
   }
@@ -244,25 +211,33 @@ document.addEventListener('change', ({ target }) => {
   const done = doneSet(course.id);
   if (target.checked) done.add(key); else done.delete(key);
   store.set(doneKey(course.id), [...done]);
-  const day = target.closest('.day');
-  main.querySelector(`[data-jump="${day.id}"]`).classList.toggle('done', target.checked);
-  $('count').textContent = `${main.querySelectorAll('[data-done]:checked').length} of ${main.querySelectorAll('[data-done]').length} done`;
+  const { days } = $('bar').dataset;
+  const count = main.querySelectorAll('[data-done]:checked').length;
+  $('count').textContent = `${count} of ${days} completed`;
+  $('bar').style.setProperty('--done', `${(count / days) * 100}%`);
 });
 
 document.addEventListener('click', async (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], #copy');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], #copy');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.jump) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $(hit.dataset.jump).focus({ preventScroll: true });
     $(hit.dataset.jump).scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
   } else if ('retry' in hit.dataset) route({ force: true });
   else if ('skip' in hit.dataset) main.focus();
+  else if ('sample' in hit.dataset) toast('This is a sample. With your folder, the file opens from Google Drive.');
   else {
     const url = `${location.origin}${location.pathname}${link(course.id)}`;
     try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your mentee.'); } catch { toast(url); }
   }
 });
 
-window.addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+window.addEventListener('hashchange', (event) => {
+  // Switching course keeps your place; opening another folder starts at the top.
+  const folder = (url) => new URL(url).hash.split('/')[0];
+  route();
+  if (folder(event.oldURL) !== folder(event.newURL)) scrollTo(0, 0);
+});
 route();
