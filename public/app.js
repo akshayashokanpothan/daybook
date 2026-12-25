@@ -71,15 +71,25 @@ function assignmentsHtml() {
   if (!list.length) {
     return `<section class="card nothing" aria-labelledby="assignments-title">
     <img src="assignments.svg" alt="" width="160" height="120">
-    <div><h2 id="assignments-title">Assignments</h2><p>Nothing assigned by Akshay yet.</p></div></section>`;
+    <div><h2 id="assignments-title" tabindex="-1">Assignments</h2><p>Nothing assigned by Akshay yet.</p></div></section>`;
   }
-  return `<h2 class="section" id="assignments-title">Assignments</h2>
+  return `<h2 class="section" id="assignments-title" tabindex="-1">Assignments</h2>
     <ul class="card resources" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
     // A single file is the assignment itself; a folder lists what is inside under its name.
     if (files.length === 1 && files[0].name === name) return `<li><a ${openAttrs(files[0])}>${esc(name)}${NEW_TAB}${OUT}</a></li>`;
     return `<li class="task"><h3>${esc(name)}</h3>${description ? `<p>${esc(description)}</p>` : ''}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
   }).join('')}</ul>`;
 }
+
+// Highlights the section being read.
+function markTab() {
+  const links = [...$('tabs').querySelectorAll('a')];
+  const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const passed = links.filter((a, i) => !i || $(a.dataset.jump)?.getBoundingClientRect().top < innerHeight * 0.4);
+  const current = atEnd && scrollY ? links.at(-1) : passed.at(-1);
+  links.forEach((a) => (a === current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+}
+addEventListener('scroll', markTab, { passive: true });
 
 function renderHome(trackId) {
   const track = course.tracks.find((t) => t.id === trackId) ?? course.tracks[0];
@@ -97,6 +107,8 @@ function renderHome(trackId) {
   main.innerHTML = HERO + (track
     ? upcomingHtml() + latestHtml(track) + assignmentsHtml() + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
+  $('tabs').hidden = !track;
+  markTab();
 }
 
 function trackHtml(track) {
@@ -106,7 +118,7 @@ function trackHtml(track) {
   const latest = track.days.findLast((day) => day.files.length) ?? track.days.at(-1);
   const rest = last >= days ? '' : last + 1 === days ? `Day ${days} is coming soon.` : `Days ${last + 1} to ${days} are coming soon.`;
 
-  return `<div class="course-head"><div><h2>${esc(title)}</h2>
+  return `<div class="course-head" id="sessions" tabindex="-1"><div><h2>${esc(title)}</h2>
       <div class="progress"><span id="count">${count} of ${days} completed</span><i id="bar" style="--done:${(count / days) * 100}%" data-days="${days}" aria-hidden="true"></i></div></div>
       ${track.days.length > 1 ? `<a class="btn" href="#" data-jump="day-${latest.key}">Go to Day ${latest.n}</a>` : ''}</div>
     <ol class="sessions">${track.days.map((day) => sessionHtml(track, day, done)).join('')}${rest ? `<li class="next">${rest}</li>` : ''}</ol>`;
@@ -201,12 +213,14 @@ const PROBLEMS = {
 function renderProblem(code) {
   const [title, help] = PROBLEMS[code] ?? PROBLEMS.unknown;
   document.title = `${title} | Daybook`;
+  $('tabs').hidden = true;
   main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
     <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
 }
 
 function renderSetup() {
   document.title = 'Daybook';
+  $('tabs').hidden = true;
   main.innerHTML = `<div class="setup">
     <div class="hero"><h1>Open your Daybook</h1><p>Paste the Google Drive folder link for your mentorship. Sessions appear day by day, and the files stay in Drive.</p></div>
     <form class="card" novalidate><label for="folder">Google Drive folder link</label>
@@ -254,6 +268,9 @@ async function route({ force = false } = {}) {
     hideSplash();
     return renderSetup();
   }
+  // Installing from here should open this course (see api/manifest.js).
+  const manifest = id === SAMPLE || id === 'setup' ? 'api/manifest' : `api/manifest?folder=${encodeURIComponent(id)}`;
+  if ($('manifest').getAttribute('href') !== manifest) $('manifest').setAttribute('href', manifest);
   if (course?.id !== id) {
     course = id === SAMPLE ? null : store.get(`course:${id}`, null);
     fetchedAt = 0;
@@ -263,6 +280,7 @@ async function route({ force = false } = {}) {
     hideSplash();
   } else {
     main.innerHTML = '';
+    $('tabs').hidden = true;
     showSplash();
   }
   if (!force && Date.now() - fetchedAt < 60_000) return;
@@ -345,3 +363,5 @@ window.addEventListener('hashchange', (event) => {
   if (folder(event.oldURL) !== folder(event.newURL)) scrollTo(0, 0);
 });
 route();
+
+navigator.serviceWorker?.register('/sw.js').catch(() => { /* the site works without it */ });

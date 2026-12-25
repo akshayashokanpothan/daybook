@@ -87,3 +87,7 @@ Follows the Daybook brand kit v1.0. `public/tokens.css`, `public/logo.svg` and `
 4. Run `setup` once and allow access. Notes that are already there are not emailed.
 
 You are copied on every email the mentee gets. Notes emails wait until the mentee can open the notes, and you are told if they cannot. Run `sendTest` to get all four yourself. Prefix an assignment with 🔒 while you are still writing it. To stop, delete the trigger under **Triggers**.
+
+## Install as an app
+
+Open your course link, then choose **Install app** in Chrome or Edge, or **Share > Add to Home Screen** on iPhone. The installed app opens on that course, and shows the last saved sessions when offline.

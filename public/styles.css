@@ -109,6 +109,19 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: var(--db-radius-md); background: var(--db-navy); color: #fff; font-size: 14px; box-shadow: var(--db-shadow-md); overflow-wrap: anywhere; translate: -50% 0; }
 .toast:empty { display: none; }
 
+/* Section navbar: a row under the header on wide screens, a bar at the bottom on phones */
+.tabs { position: sticky; top: 0; z-index: 8; display: flex; gap: 4px; padding: 8px 0; background: var(--db-canvas); border-bottom: 1px solid var(--db-border); }
+.tabs[hidden] { display: none; }
+.tabs a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--db-radius-md); color: var(--db-slate); font-size: 14px; font-weight: 600; }
+.tabs a[aria-current] { background: var(--db-mist); color: var(--cobalt-deep); }
+#sessions, #assignments-title, .session { scroll-margin-top: 76px; }
+@media (max-width: 600px) {
+  .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--db-surface); border: 0; border-top: 1px solid var(--db-border); }
+  .tabs a { flex: 1; flex-direction: column; gap: 2px; min-height: 52px; padding: 0; font-size: 12px; }
+  .tabs:not([hidden]) ~ .foot { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body:has(.tabs:not([hidden])) .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+
 
 @media (max-width: 760px) {
   .session { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 16px; }
