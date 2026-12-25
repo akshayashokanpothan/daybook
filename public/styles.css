@@ -149,7 +149,7 @@ body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-b
 .nothing h2 { font-size: 16px; font-weight: 600; }
 .nothing p { color: var(--db-slate); font-size: 14px; }
 .assigned { margin-bottom: 16px; }
-.resources .task { display: block; padding-block: 14px 6px; }
+.resources .task { display: block; padding-block: 14px; }
 .task h3 { margin-bottom: 4px; }
 .task h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .task p { color: var(--db-slate); font-size: 14px; }

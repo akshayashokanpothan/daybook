@@ -132,3 +132,13 @@ test('assignments: each file or folder in an Assignments folder is one, locked i
   assert.equal(course.assignments[1].description, 'Sketch it.');
   assert.deepEqual([course.tracks, course.extras], [[], []]);
 });
+
+test('things to do: kept apart from assignments, newest first', async () => {
+  const tree = {
+    root: [folder('t', '✅ Things to do'), folder('a', 'Assignments')],
+    t: [{ ...folder('old', 'TTD 1'), createdTime: '2030-01-01', description: '• Read' }, { ...folder('new', 'TTD 2'), createdTime: '2030-01-02' }],
+  };
+  const course = await buildCourse({ id: 'root', name: 'x' }, async (id) => tree[id] ?? []);
+  assert.deepEqual(course.todos.map((t) => [t.name, t.description]), [['TTD 2', ''], ['TTD 1', '• Read']]);
+  assert.deepEqual([course.assignments, course.tracks, course.extras], [[], [], []]);
+});

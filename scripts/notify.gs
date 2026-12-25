@@ -1,4 +1,4 @@
-// Emails the mentee through Resend when a day's notes or a new assignment appear in the course folder,
+// Emails the mentee through Resend when a day's notes, a things-to-do list or a new assignment appear in the course folder,
 // when an upcoming session is moved, cancelled or added in the mentor's calendar, and an hour before each one.
 // Runs in the mentor's own Google account (script.google.com). Run setup() once; see README.
 // The Resend key goes in Project Settings > Script properties as RESEND_API_KEY, never in this file.
@@ -35,6 +35,7 @@ function sendTest() {
   const at = (hour) => [hour, hour + 1].map((h) => Date.parse(tomorrow + 'T' + h + ':30:00+05:30'));
   sendChanges(me, [{ course: 'UX Mentorship', before: [at(19)], after: [at(20)] }]);
   sendAssignment(me, 'Redraw a sign-up screen');
+  sendTodo(me, 'TTD, 26 Dec', '• Explore the session\n• Audit one familiar app');
   sendReminder(me, { course: 'UX Mentorship', start: at(19)[0] });
 }
 
@@ -44,7 +45,7 @@ function check() {
   if (!lock.tryLock(1000)) return;
   const errors = [];
   try {
-    [checkNotes, checkCalendar, checkAssignments, checkReminders].forEach((job) => {
+    [checkNotes, checkCalendar, checkTodos, checkAssignments, checkReminders].forEach((job) => {
       try { job(); } catch (error) { errors.push(job.name + ': ' + error.message); }
     });
   } finally {
@@ -135,11 +136,29 @@ function checkReminders() {
   });
 }
 
+// Each file or folder in a "Things to do" folder is one list. Its Drive description holds the items.
+function checkTodos() {
+  const store = PropertiesService.getScriptProperties();
+  findTasks(DriveApp.getFolderById(COURSE_FOLDER), 0, /^(things to do|ttd)$/i).forEach((task) => {
+    const key = 'task:' + task.id;
+    const state = store.getProperty(key);
+    if (state === 'sent' || state === 'skipped') return;
+    if (menteeCanOpen(task.item)) {
+      sendTodo(MENTEE, task.name, task.item.getDescription() || '');
+      store.setProperty(key, 'sent');
+    } else if (state !== 'warned') {
+      send(Session.getEffectiveUser().getEmail(), 'Share the list ' + task.name,
+        'It is in Daybook, but ' + MENTEE + ' cannot open it yet. Share it and the email goes out by itself:\n\n' + task.item.getUrl());
+      store.setProperty(key, 'warned');
+    }
+  });
+}
+
 // Each file or folder in an "Assignments" folder is one assignment.
 function checkAssignments() {
   const store = PropertiesService.getScriptProperties();
   const first = !store.getProperty('tasksReady');
-  findAssignments(DriveApp.getFolderById(COURSE_FOLDER), 0).forEach((task) => {
+  findTasks(DriveApp.getFolderById(COURSE_FOLDER), 0, /^assignments?$/i).forEach((task) => {
     const key = 'task:' + task.id;
     const state = store.getProperty(key);
     if (state === 'sent' || state === 'skipped') return;
@@ -163,13 +182,13 @@ const all = (iterator) => {
   return items;
 };
 
-function findAssignments(folder, depth) {
+function findTasks(folder, depth, wanted) {
   let tasks = [];
   all(folder.getFolders()).forEach((child) => {
     const name = child.getName();
     if (/^\s*🔒/.test(name) || DAY.test(name)) return;
-    if (!/^assignments?$/i.test(name.replace(/^[^A-Za-z0-9]+/, '').trim())) {
-      if (depth < 3) tasks = tasks.concat(findAssignments(child, depth + 1));
+    if (!wanted.test(name.replace(/^[^A-Za-z0-9]+/, '').trim())) {
+      if (depth < 3) tasks = tasks.concat(findTasks(child, depth + 1, wanted));
       return;
     }
     all(child.getFolders()).concat(all(child.getFiles())).forEach((item) => {
@@ -178,7 +197,7 @@ function findAssignments(folder, depth) {
       if (/^\s*🔒/.test(title) || /^untitled/i.test(title)) return;
       let target = item;
       const isFolder = !item.getMimeType;
-      if (isFolder && !item.getFiles().hasNext() && !item.getFolders().hasNext()) return;
+      if (isFolder && !(item.getDescription && item.getDescription()) && !item.getFiles().hasNext() && !item.getFolders().hasNext()) return;
       if (!isFolder && item.getMimeType() === SHORTCUT) {
         try {
           target = item.getTargetMimeType() === FOLDER ? DriveApp.getFolderById(item.getTargetId()) : DriveApp.getFileById(item.getTargetId());
@@ -196,6 +215,15 @@ function sendAssignment(to, name) {
   send(to, 'New assignment: ' + name,
     'Hi,\n\nYou have a new assignment: ' + name + '.\n\n' + SITE + '#' + COURSE_FOLDER,
     template('Assignment', 'You have a new assignment', escapeHtml(name) + ' is waiting for you.', '', 'Open assignment'));
+}
+
+function sendTodo(to, name, description) {
+  const items = description.split('\n').map((line) => line.replace(/^\s*•\s*/, '').trim()).filter(Boolean);
+  const list = items.length ? '<ul style="text-align:left;margin:0 0 16px;padding-left:20px">' +
+    items.map((item) => '<li style="margin-bottom:6px">' + escapeHtml(item) + '</li>').join('') + '</ul>' : '';
+  send(to, 'Things to do: ' + name,
+    'Hi,\n\nHere is your things-to-do list, ' + name + ':\n\n' + items.map((item) => '• ' + item).join('\n') + '\n\n' + SITE + '#' + COURSE_FOLDER,
+    template('To do', 'Your things to do', escapeHtml(name), list, 'Open Daybook'));
 }
 
 function sendReminder(to, session) {
@@ -292,7 +320,7 @@ function walk(folder, course, day, depth, days) {
   items.forEach((item) => {
     const name = item.getName();
     const bare = name.replace(/^[^A-Za-z0-9]+/, '').trim();
-    if (/^\s*🔒/.test(name) || /^assignments?$/i.test(bare)) return;
+    if (/^\s*🔒/.test(name) || /^(assignments?|things to do|ttd)$/i.test(bare)) return;
     let target = item;
     let type = item.getMimeType ? item.getMimeType() : FOLDER;
     if (type === SHORTCUT) {

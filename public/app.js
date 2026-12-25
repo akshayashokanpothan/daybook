@@ -71,6 +71,20 @@ function upcomingHtml() {
   </section>`;
 }
 
+// The description's lines, with "•" lines shown as a list.
+const linesHtml = (text) => (text ? text.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, ''))}</p>`).join('') : '');
+
+function todosHtml() {
+  const list = course.todos ?? [];
+  if (!list.length) return '';
+  return `<h2 class="section" id="todos-title">Things to do</h2>
+    <ul class="card resources assigned" aria-labelledby="todos-title">${list.map(({ name, description, files }) => {
+    // The "Things to do" document repeats the lines shown here, so it gets no link of its own.
+    const extra = description ? files.filter((f) => !/^things to do\b/i.test(f.name)) : files;
+    return `<li class="task"><h3>${esc(name)}</h3>${linesHtml(description)}${extra.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
+  }).join('')}</ul>`;
+}
+
 function assignmentsHtml() {
   const list = course.assignments ?? [];
   if (!list.length) {
@@ -82,7 +96,7 @@ function assignmentsHtml() {
     <ul class="card resources assigned" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
     // A single file is the assignment itself; a folder lists what is inside under its name.
     if (files.length === 1 && files[0].name === name) return `<li><a ${openAttrs(files[0])}>${esc(name)}${NEW_TAB}${OUT}</a></li>`;
-    return `<li class="task"><h3>${esc(name)}</h3>${description ? description.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, ''))}</p>`).join('') : ''}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
+    return `<li class="task"><h3>${esc(name)}</h3>${linesHtml(description)}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
   }).join('')}</ul>`;
 }
 
@@ -110,7 +124,7 @@ function renderHome(trackId) {
     <ul class="card resources">${course.extras.map((f) => `<li><a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
 
   main.innerHTML = HERO + (track
-    ? upcomingHtml() + latestHtml(track) + assignmentsHtml() + cards + trackHtml(track)
+    ? upcomingHtml() + latestHtml(track) + todosHtml() + assignmentsHtml() + cards + trackHtml(track)
     : '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>') + extras;
   $('tabs').hidden = !track;
   markTab();
