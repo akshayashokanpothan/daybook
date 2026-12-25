@@ -77,8 +77,11 @@ function sessionHtml(track, day, done) {
   const key = `${track.id}/${day.key}`;
   const pad = (n) => String(n).padStart(2, '0');
   const label = `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
-  // The day's own notes and deck get the two buttons; anything else is listed below the title.
-  const first = (kind) => day.files.find((f) => f.kind === kind && !f.group) ?? day.files.find((f) => f.kind === kind);
+  // Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
+  const first = (kind) => {
+    const files = day.files.filter((f) => f.kind === kind);
+    return files.find((f) => !f.group && /\bday\b/i.test(f.name)) ?? files.find((f) => !f.group) ?? files[0];
+  };
   const notes = first('notes');
   const slides = first('slides');
   const others = day.files.filter((f) => f !== notes && f !== slides);
