@@ -117,6 +117,40 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: var(--db-radius-md); background: var(--db-navy); color: #fff; font-size: 14px; box-shadow: var(--db-shadow-md); overflow-wrap: anywhere; translate: -50% 0; }
 .toast:empty { display: none; }
 
+/* One assignment: a countdown card, then its steps and the hand-in */
+.task-head { margin-bottom: 10px; padding: 18px; border-radius: var(--db-radius-lg); background: var(--db-navy); color: #C7D2EA; font-size: 14px; }
+.task-head .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-head .line p { font: 600 12px/16px var(--db-font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.task-head .btn { border-color: #ffffff4D; background: transparent; color: #fff; }
+.task-head .btn svg { color: inherit; }
+.task-head h3 { margin: 12px 0 4px; color: #fff; font-size: 20px; line-height: 27px; }
+.count { display: flex; gap: 10px; margin-top: 14px; }
+.count b { flex: 1; padding: 10px 0; border-radius: var(--db-radius-md); background: #ffffff14; color: #fff; font: 600 28px/34px var(--db-font-mono); text-align: center; }
+.count small { display: block; color: #C7D2EA; font: 500 11px/14px var(--db-font-mono); }
+.count .over { color: #fff; font-weight: 600; }
+.task-body { margin-bottom: 24px; padding: 14px 16px 16px; }
+.task-body .progress { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.task-body .progress i { flex: 1; width: auto; }
+.task-body .note { margin-bottom: 8px; color: var(--db-slate); font-size: 14px; }
+.steps li { border-top: 1px solid var(--db-border); }
+.steps label { display: flex; gap: 14px; padding: 10px 0; cursor: pointer; }
+.steps input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--db-cobalt); cursor: pointer; }
+.steps b { display: block; font-size: 15px; font-weight: 600; }
+.steps small { display: block; color: var(--db-slate); font-size: 14px; }
+.steps input:checked + span b { color: var(--db-slate); text-decoration: line-through; }
+.task-body .extra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid var(--db-border); font-weight: 500; }
+.task-body .wide, .handin .btn { width: 100%; margin-top: 8px; }
+.task-body .btn[hidden] { display: none; }
+.handin { margin-top: 12px; }
+.handin[hidden] { display: none; }
+.handin label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.handin input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--db-slate); border-radius: var(--db-radius-md); background: var(--db-surface); }
+.handin input[aria-invalid=true] { border-color: var(--db-danger); }
+.handin .err { margin-top: 6px; color: var(--db-danger); font-size: 14px; }
+.handin .err:empty { display: none; }
+.sent { padding: 12px 14px; border: 1px solid var(--db-tint-border); border-radius: var(--db-radius-md); background: var(--db-tint); font-size: 14px; overflow-wrap: anywhere; }
+.sent a { text-decoration: underline; text-underline-offset: 3px; }
+
 /* Section navbar: a floating pill at the bottom of the screen, with the next call beside it */
 .tabs { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; z-index: 8; display: flex; align-items: center; gap: 10px; width: max-content; }
 .tabs[hidden], .tabs [hidden] { display: none; }

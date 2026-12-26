@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { GET } from './api/course.js';
+import { POST as submit } from './api/submit.js';
 import { GET as manifest } from './api/manifest.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -14,6 +15,13 @@ createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
   if (pathname === '/api/course') {
     const reply = await GET({ url: req.url });
+    res.writeHead(reply.status, Object.fromEntries(reply.headers));
+    return res.end(await reply.text());
+  }
+  if (pathname === '/api/submit' && req.method === 'POST') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const reply = await submit(new Request(`http://${req.headers.host}${req.url}`, { method: 'POST', headers: req.headers, body: Buffer.concat(chunks) }));
     res.writeHead(reply.status, Object.fromEntries(reply.headers));
     return res.end(await reply.text());
   }

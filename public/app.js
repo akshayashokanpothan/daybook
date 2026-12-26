@@ -20,6 +20,7 @@ const OUT = svg('<path d="M7 7h10v10" /><path d="M7 17 17 7" />');
 const VIDEO = svg('<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /><rect x="2" y="6" width="14" height="12" rx="2" />');
 const DECK = svg('<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />');
 const NOTES = svg('<path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" /><rect width="16" height="20" x="4" y="2" rx="2" /><path d="M9.5 8h5" /><path d="M9.5 12H16" /><path d="M9.5 16H14" />');
+const SEND = svg('<path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" />');
 const NEW_TAB = '<span class="sr"> (opens in a new tab)</span>';
 const HERO = `<div class="hero"><p class="kick">1:1 design mentorship</p><h1>Your learning, day by day.</h1>
   <p>A focused space for your one-on-one product design mentorship. Follow each session, access notes and slide decks, and revisit anytime.</p></div>`;
@@ -99,19 +100,78 @@ function todosHtml(limit) {
   }).join('')}</ul>${limit && course.todos.length > limit ? '<p class="all"><a href="#todo">See all things to do</a></p>' : ''}`;
 }
 
+const subKey = (courseId) => `sub:${courseId}`;
+const stepSet = (courseId) => new Set(store.get(`steps:${courseId}`, []));
+const stamp = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/^(\w+),/, '$1');
+
+function countdownHtml(due) {
+  const left = Math.max(0, Math.floor((Date.parse(due) - Date.now()) / 60_000));
+  if (!left) return '<p class="over">The deadline has passed.</p>';
+  const parts = [[Math.floor(left / 1440), 'day'], [Math.floor(left / 60) % 24, 'hour'], [left % 60, 'min']];
+  return parts.map(([n, unit], i) => `<b>${i ? String(n).padStart(2, '0') : n}<small>${unit}${n === 1 ? '' : 's'}</small></b>`).join('');
+}
+setInterval(() => main.querySelectorAll('[data-due]').forEach((el) => (el.innerHTML = countdownHtml(el.dataset.due))), 15_000);
+
+function handInHtml({ id }, ready, sent) {
+  const form = `<form class="handin" data-handin="${esc(id)}" novalidate hidden>
+      <label for="url-${esc(id)}">Link to your work</label>
+      <input id="url-${esc(id)}" type="url" inputmode="url" autocomplete="off" placeholder="https://www.figma.com/…" aria-describedby="err-${esc(id)}">
+      <p class="err" id="err-${esc(id)}" role="alert"></p>
+      <button class="btn primary">${SEND}Send to Akshay</button></form>`;
+  if (!sent) return `<button class="btn wide${ready ? ' primary' : ''}" type="button" data-open="${esc(id)}">${SEND}Submit work</button>${form}`;
+  return `<div class="sent"><p><strong>Sent to Akshay</strong> ${esc(stamp(sent.at))}</p><a href="${esc(sent.url)}" target="_blank" rel="noopener">${esc(sent.url)}${NEW_TAB}</a></div>
+    <button class="btn wide" type="button" data-open="${esc(id)}">Send a new link</button>${form}`;
+}
+
+function assignmentHtml(task) {
+  const { id, number = 1, name, due, steps = [], notes = [], files } = task;
+  const brief = files.find((f) => /pdf|document/.test(f.mime)) ?? files[0];
+  const others = files.filter((f) => f !== brief);
+  const ticked = stepSet(course.id);
+  const count = steps.filter((s) => ticked.has(`${id}/${s.title}`)).length;
+  const sent = store.get(subKey(course.id), {})[id];
+  return `<section class="task-head" aria-labelledby="task-${esc(id)}">
+    <div class="line"><p>Assignment ${String(number).padStart(2, '0')}</p>${brief ? `<a class="btn" ${openAttrs(brief)}>${NOTES}Brief${NEW_TAB}</a>` : ''}</div>
+    <h3 id="task-${esc(id)}">${esc(name)}</h3>${due ? `<p>Due ${esc(stamp(due))}</p>${sent ? '' : `<div class="count" data-due="${esc(due)}">${countdownHtml(due)}</div>`}` : ''}
+  </section>
+  <div class="card task-body" data-task="${esc(id)}">
+    ${notes.map((line) => `<p class="note">${esc(line)}</p>`).join('')}
+    ${steps.length ? `<div class="progress"><span>${count} of ${steps.length} done</span><i style="--done:${(count / steps.length) * 100}%" aria-hidden="true"></i></div>
+    <ul class="steps">${steps.map((s) => `<li><label><input type="checkbox" data-step="${esc(`${id}/${s.title}`)}"${ticked.has(`${id}/${s.title}`) ? ' checked' : ''}><span><b>${esc(s.title)}</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}</span></label></li>`).join('')}</ul>` : ''}
+    ${others.map((f) => `<a class="extra" ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}
+    ${handInHtml(task, steps.length > 0 && count === steps.length, sent)}
+  </div>`;
+}
+
 function assignmentsHtml() {
   const list = course.assignments ?? [];
-  if (!list.length) {
-    return `<section class="card nothing" aria-labelledby="assignments-title">
-    <img src="assignments.svg" alt="" width="160" height="120">
-    <div><h2 id="assignments-title" tabindex="-1">Assignments</h2><p>Nothing assigned by Akshay yet.</p></div></section>`;
+  const body = list.length ? list.map(assignmentHtml).join('') : `<section class="card nothing">
+    <img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
+  return `<h2 class="section">Assignments</h2>${body}`;
+}
+
+async function handIn(form) {
+  const id = form.dataset.handin;
+  const input = form.querySelector('input');
+  const error = form.querySelector('.err');
+  const url = input.value.trim();
+  const fail = (text) => { input.setAttribute('aria-invalid', 'true'); error.textContent = text; };
+  if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return fail('Paste the full link, starting with https://');
+  if (course.id === SAMPLE) return toast('This is a sample. Nothing is sent.');
+  input.removeAttribute('aria-invalid');
+  error.textContent = '';
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ folder: course.id, id, url }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+    store.set(subKey(course.id), { ...store.get(subKey(course.id), {}), [id]: { url, at: new Date().toISOString() } });
+    toast('Sent to Akshay.');
+    renderHome('assignments');
+  } catch {
+    button.disabled = false;
+    fail('That did not send. Try again, or share the link with Akshay directly.');
   }
-  return `<h2 class="section" id="assignments-title" tabindex="-1">Assignments</h2>
-    <ul class="card resources assigned" aria-labelledby="assignments-title">${list.map(({ name, description, files }) => {
-    // A single file is the assignment itself; a folder lists what is inside under its name.
-    if (files.length === 1 && files[0].name === name) return `<li><a ${openAttrs(files[0])}>${esc(name)}${NEW_TAB}${OUT}</a></li>`;
-    return `<li class="task"><h3>${esc(name)}</h3>${linesHtml(description)}${files.map((f) => `<a ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}${OUT}</a>`).join('')}</li>`;
-  }).join('')}</ul>`;
 }
 
 let shownTrack; // Sessions keeps the course you were last reading.
@@ -130,8 +190,7 @@ function renderHome(page, trackId) {
     main.innerHTML = todosHtml() || `<h2 class="section" id="todos-title">Things to do</h2>
       <section class="card nothing"><img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing to do yet.</p></div></section>`;
   } else if (page === 'assignments') {
-    main.innerHTML = course.assignments?.length ? assignmentsHtml() : `<h2 class="section">Assignments</h2>
-      <section class="card nothing"><img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
+    main.innerHTML = assignmentsHtml();
   } else if (page === 'sessions') {
     const cards = `<nav class="courses" aria-label="Courses">${course.tracks.map((t) => {
       const { title, days, summary } = describe(t);
@@ -379,6 +438,7 @@ function toast(text) {
 
 document.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (event.target.dataset.handin) return handIn(event.target);
   const input = $('folder');
   const id = folderId(input.value);
   input.setAttribute('aria-invalid', String(!id));
@@ -387,7 +447,20 @@ document.addEventListener('submit', (event) => {
   else input.focus();
 });
 
+function tick(box) {
+  const set = stepSet(course.id);
+  if (box.checked) set.add(box.dataset.step); else set.delete(box.dataset.step);
+  store.set(`steps:${course.id}`, [...set]);
+  const card = box.closest('[data-task]');
+  const boxes = [...card.querySelectorAll('[data-step]')];
+  const count = boxes.filter((b) => b.checked).length;
+  card.querySelector('.progress span').textContent = `${count} of ${boxes.length} done`;
+  card.querySelector('.progress i').style.setProperty('--done', `${(count / boxes.length) * 100}%`);
+  if (!card.querySelector('.sent')) card.querySelector('[data-open]').classList.toggle('primary', count === boxes.length);
+}
+
 document.addEventListener('change', ({ target }) => {
+  if (target.dataset.step) return tick(target);
   const key = target.dataset.done;
   if (!key) return;
   const done = doneSet(course.id);
@@ -400,10 +473,15 @@ document.addEventListener('change', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open]');
   if (!hit) return;
   event.preventDefault();
-  if (hit.dataset.jump) {
+  if (hit.dataset.open) {
+    const form = hit.parentElement.querySelector('form');
+    form.hidden = false;
+    hit.hidden = true;
+    form.querySelector('input').focus();
+  } else if (hit.dataset.jump) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     $(hit.dataset.jump).focus({ preventScroll: true });
     $(hit.dataset.jump).scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });

@@ -3,7 +3,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { GET } from '../api/course.js';
 import { upcomingSessions } from '../lib/calendar.js';
-import { buildCourse, displayName, kindOf, parseDay } from '../lib/course.js';
+import { buildCourse, displayName, kindOf, parseBrief, parseDay } from '../lib/course.js';
+import { POST } from '../api/submit.js';
 
 const FOLDER = 'application/vnd.google-apps.folder';
 const DOC = 'application/vnd.google-apps.document';
@@ -129,7 +130,7 @@ test('assignments: each file or folder in an Assignments folder is one, locked i
   };
   const course = await buildCourse({ id: 'root', name: 'x' }, async (id) => tree[id] ?? []);
   assert.deepEqual(course.assignments.map((a) => [a.name, a.files.length]), [['Task 1', 1], ['Task 2', 1]]);
-  assert.equal(course.assignments[1].description, 'Sketch it.');
+  assert.deepEqual(course.assignments[1].notes, ['Sketch it.']);
   assert.deepEqual([course.tracks, course.extras], [[], []]);
 });
 
@@ -141,4 +142,20 @@ test('things to do: kept apart from assignments, newest first', async () => {
   const course = await buildCourse({ id: 'root', name: 'x' }, async (id) => tree[id] ?? []);
   assert.deepEqual(course.todos.map((t) => [t.name, t.description]), [['TTD 2', ''], ['TTD 1', '• Read']]);
   assert.deepEqual([course.assignments, course.tracks, course.extras], [[], [], []]);
+});
+
+test('reads the due date and steps from an assignment description', () => {
+  const brief = parseBrief('Due Monday, 28 December, 11:30 AM IST\n• Read the brief | Open PDF\n• Share the link\nBring questions', '2026-12-25T19:29:57Z');
+  assert.equal(brief.due, '2026-12-28T06:00:00.000Z');
+  assert.deepEqual(brief.steps, [{ title: 'Read the brief', note: 'Open PDF' }, { title: 'Share the link', note: '' }]);
+  assert.deepEqual(brief.notes, ['Bring questions']);
+  assert.equal(parseBrief('Due 2 Jan', '2026-12-30T00:00:00Z').due, '2027-01-02T18:29:00.000Z');
+  assert.equal(parseBrief().due, null);
+});
+
+test('submit refuses bad links and says when email is not set up', async () => {
+  const send = (body) => POST(new Request('http://x/api/submit', { method: 'POST', body: JSON.stringify(body) }));
+  assert.equal((await send({ folder: 'abcdefghijkl', id: 'a', url: 'javascript:alert(1)' })).status, 400);
+  delete process.env.RESEND_API_KEY;
+  assert.equal((await send({ folder: 'abcdefghijkl', id: 'a', url: 'https://figma.com/x' })).status, 503);
 });
