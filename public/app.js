@@ -143,11 +143,52 @@ function assignmentHtml(task) {
   </div>`;
 }
 
+// Colour, icon and word together, so status never rests on colour alone.
+const STATUS = { done: ['Submitted', '✓'], late: ['Overdue', '!'], soon: ['Due soon', '◷'], open: ['Open', '•'] };
+const SOON = 48 * 60 * 60_000;
+
+function statusOf({ id, due }) {
+  if (store.get(subKey(course.id), {})[id]) return 'done';
+  const left = due ? Date.parse(due) - Date.now() : Infinity;
+  return left <= 0 ? 'late' : left < SOON ? 'soon' : 'open';
+}
+
+let pickedTask; // The assignment chosen in the stepper.
+
+// Without a choice: the next one due that is not sent yet, else the newest unsent, else the newest.
+function defaultTask(list) {
+  const unsent = list.filter((t) => statusOf(t) !== 'done');
+  const next = unsent.filter((t) => t.due && Date.parse(t.due) > Date.now()).sort((a, b) => Date.parse(a.due) - Date.parse(b.due))[0];
+  return next ?? unsent.at(-1) ?? list.at(-1);
+}
+
+function stepperHtml(list, selected) {
+  return `<nav class="stepper" aria-label="Choose an assignment">${list.map((task) => {
+    const state = statusOf(task);
+    const [word, icon] = STATUS[state];
+    const number = String(task.number).padStart(2, '0');
+    return `<button type="button" class="${state}" data-pick="${esc(task.id)}" aria-pressed="${task === selected}" title="${esc(task.name)}">
+      <i>${number}<em aria-hidden="true">${icon}</em></i><span>${word}</span><span class="sr">, assignment ${number}: ${esc(task.name)}</span></button>`;
+  }).join('')}</nav>`;
+}
+
 function assignmentsHtml() {
-  const list = course.assignments ?? [];
-  const body = list.length ? list.map(assignmentHtml).join('') : `<section class="card nothing">
-    <img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
-  return `<h2 class="section">Assignments</h2>${body}`;
+  // Numbered left to right in the order they were given.
+  const list = [...(course.assignments ?? [])].sort((a, b) => a.number - b.number);
+  if (!list.length) {
+    return `<h2 class="section">Assignments</h2><section class="card nothing">
+      <img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
+  }
+  const selected = list.find((t) => t.id === pickedTask) ?? defaultTask(list);
+  pickedTask = selected.id;
+  return `<h2 class="section">Assignments</h2>${stepperHtml(list, selected)}${assignmentHtml(selected)}`;
+}
+
+// A long row scrolls sideways; keep the chosen number in view.
+function showPicked() {
+  const row = main.querySelector('.stepper');
+  const dot = row?.querySelector('[aria-pressed="true"]');
+  if (dot) row.scrollLeft = dot.offsetLeft - (row.clientWidth - dot.offsetWidth) / 2;
 }
 
 async function handIn(form) {
@@ -191,6 +232,7 @@ function renderHome(page, trackId) {
       <section class="card nothing"><img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing to do yet.</p></div></section>`;
   } else if (page === 'assignments') {
     main.innerHTML = assignmentsHtml();
+    showPicked();
   } else if (page === 'sessions') {
     const cards = `<nav class="courses" aria-label="Courses">${course.tracks.map((t) => {
       const { title, days, summary } = describe(t);
@@ -473,10 +515,14 @@ document.addEventListener('change', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick]');
   if (!hit) return;
   event.preventDefault();
-  if (hit.dataset.open) {
+  if (hit.dataset.pick) {
+    pickedTask = hit.dataset.pick;
+    renderHome('assignments');
+    main.querySelector('.stepper [aria-pressed="true"]').focus({ preventScroll: true });
+  } else if (hit.dataset.open) {
     const form = hit.parentElement.querySelector('form');
     form.hidden = false;
     hit.hidden = true;
