@@ -162,21 +162,32 @@ function defaultTask(list) {
   return next ?? unsent.at(-1) ?? list.at(-1);
 }
 
+const MIN_STEPS = 4;
+const pad = (n) => String(n).padStart(2, '0');
+
+// Numbers with no assignment yet stay greyed out; tapping one only says so.
+function lockedHtml(number) {
+  return `<button type="button" class="none" data-locked="${pad(number)}" aria-disabled="true">
+    <i>${pad(number)}</i><span>Not yet</span><span class="sr">, assignment ${pad(number)} is not assigned</span></button>`;
+}
+
 function stepperHtml(list, selected) {
+  const last = list.at(-1)?.number ?? 0;
+  const locked = Array.from({ length: Math.max(0, MIN_STEPS - list.length) }, (_, i) => lockedHtml(last + i + 1)).join('');
   return `<nav class="stepper" aria-label="Choose an assignment">${list.map((task) => {
     const state = statusOf(task);
     const [word, icon] = STATUS[state];
     const number = String(task.number).padStart(2, '0');
     return `<button type="button" class="${state}" data-pick="${esc(task.id)}" aria-pressed="${task === selected}" title="${esc(task.name)}">
       <i>${number}<em aria-hidden="true">${icon}</em></i><span>${word}</span><span class="sr">, assignment ${number}: ${esc(task.name)}</span></button>`;
-  }).join('')}</nav>`;
+  }).join('')}${locked}</nav>`;
 }
 
 function assignmentsHtml() {
   // Numbered left to right in the order they were given.
   const list = [...(course.assignments ?? [])].sort((a, b) => a.number - b.number);
   if (!list.length) {
-    return `<h2 class="section">Assignments</h2><section class="card nothing">
+    return `<h2 class="section">Assignments</h2>${stepperHtml(list)}<section class="card nothing">
       <img src="assignments.svg" alt="" width="160" height="120"><div><p>Nothing assigned by Akshay yet.</p></div></section>`;
   }
   const selected = list.find((t) => t.id === pickedTask) ?? defaultTask(list);
@@ -515,10 +526,12 @@ document.addEventListener('change', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked]');
   if (!hit) return;
   event.preventDefault();
-  if (hit.dataset.pick) {
+  if (hit.dataset.locked) {
+    toast(`Assignment ${hit.dataset.locked} is not assigned yet.`);
+  } else if (hit.dataset.pick) {
     pickedTask = hit.dataset.pick;
     renderHome('assignments');
     main.querySelector('.stepper [aria-pressed="true"]').focus({ preventScroll: true });

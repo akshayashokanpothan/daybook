@@ -123,7 +123,9 @@ main { flex: 1; padding-bottom: var(--db-space-12); outline: 0; }
 .stepper .late { --c: #B91C1C; --bg: #FEE2E2; }
 .stepper .soon { --c: #92600A; --bg: #FEF3C7; }
 .stepper .open { --c: #1D4ED8; --bg: #DBEAFE; }
-.stepper button { position: relative; display: flex; flex: 1 0 76px; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--c); font-size: 12px; font-weight: 600; cursor: pointer; }
+.stepper button { position: relative; display: flex; flex: 1 0 68px; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--c); font-size: 12px; font-weight: 600; cursor: pointer; }
+.stepper .none { --c: #5B6472; --bg: #E6E9EF; cursor: default; }
+.stepper .none i { border: 2px dashed #9CA3AF; font-weight: 500; }
 .stepper button + button::before { content: ""; position: absolute; top: 23px; right: calc(50% + 28px); width: calc(100% - 56px); height: 2px; background: var(--db-border); }
 .stepper i { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--c); border-radius: var(--db-radius-pill); background: var(--bg); font: 600 15px var(--db-font-mono); }
 .stepper em { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border: 1px solid var(--c); border-radius: var(--db-radius-pill); background: var(--c); color: #fff; font: 700 11px/16px var(--db-font-sans); }
