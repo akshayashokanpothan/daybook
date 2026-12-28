@@ -412,11 +412,12 @@ function mentorSessionsHtml(track) {
   const pick = (items, label) => (items.length < 2 ? '' : `<nav class="chips" aria-label="${label}">${items.map(([id, name, on]) => `<a class="chip" href="${link('sessions', id)}"${on ? ' aria-current="true"' : ''}>${esc(name)}</a>`).join('')}</nav>`);
   const mentees = pick(me.mentees.map((m) => [m.course, m.name, m.course === course.id]), 'Mentee');
   if (!track) return mentees + callsHtml() + NONE;
-  const tracks = pick(course.tracks.map((t) => [t.id, describe(t).title.replace(/ mentorship$/i, ''), t === track]), 'Course');
+  // The course switch and the file filter share one row.
+  const tracks = course.tracks.length < 2 ? '' : `<nav class="switch" aria-label="Course">${course.tracks.map((t) => `<a href="${link('sessions', t.id)}"${t === track ? ' aria-current="true"' : ''}>${esc(describe(t).title.replace(/ mentorship$/i, ''))}</a>`).join('')}</nav>`;
   const days = track.days.filter((day) => filter === 'all' || day.files.some((f) => f.kind === filter)).reverse();
   const filters = Object.entries(FILTERS).filter(([key]) => key !== 'todo').map(([key, name]) => `<button type="button" class="chip" data-filter="${key}" aria-pressed="${key === filter}">${name}</button>`).join('');
-  return `${mentees}${callsHtml()}<h2 class="label">All sessions</h2>${tracks}
-    <div class="chips" role="group" aria-label="Show">${filters}</div>
+  return `${mentees}${callsHtml()}<h2 class="label">All sessions</h2>
+    <div class="toolbar">${tracks}<div class="chips" role="group" aria-label="Show">${filters}</div></div>
     <ol class="list sessions">${days.map((day) => sessionHtml(track, day)).join('') || '<li class="next">Nothing here.</li>'}</ol>`;
 }
 

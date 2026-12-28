@@ -84,6 +84,11 @@ main { flex: 1; padding-bottom: var(--db-space-8); outline: 0; }
 .switch { display: flex; padding: 3px; border-radius: var(--db-radius-pill); background: #E9E9EB; font-size: 12px; font-weight: 600; }
 .switch a { padding: 6px 14px; border-radius: var(--db-radius-pill); }
 .switch [aria-current] { background: #fff; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.toolbar .switch { flex: none; font-size: 14px; }
+.toolbar .switch a { display: grid; place-items: center; min-width: 44px; min-height: 34px; padding: 0 10px; color: inherit; text-decoration: none; }
+.toolbar .chips { gap: 6px; margin: 0; padding: 3px; }
+.toolbar .chip { padding: 0 12px; }
 
 .latest { margin-bottom: 12px; padding: 16px; }
 .latest .meta { color: var(--db-slate); font-size: 13px; }
