@@ -105,7 +105,7 @@ Open your course link, then choose **Install app** in Chrome or Edge, or **Share
 
 ## v2: accounts and saved work (`/v2/`)
 
-Google sign-in, saved submissions, progress and feedback. It stays a preview without accounts until these are set in Vercel:
+Google sign-in, saved submissions, progress, feedback and a private mentor-mentee chat. It stays a preview without accounts until these are set in Vercel:
 
 - `GOOGLE_CLIENT_ID`: an OAuth web client with the site as an authorised JavaScript origin.
 - `DATABASE_URL`: a Neon Postgres database (tables are created on first use).

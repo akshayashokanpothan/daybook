@@ -1,0 +1,84 @@
+// One private chat per mentee, with the mentor. A mentee can only ever reach their own.
+import { json, mentees, roleOf, sameOrigin, sessionEmail } from '../lib/auth.js';
+import { buildCourse } from '../lib/course.js';
+import { query } from '../lib/db.js';
+import { driveClient } from '../lib/drive.js';
+import { send } from '../lib/mail.js';
+
+const APP = 'https://daybook.akshayashokanpothan.com/v2/';
+const mentorEmail = () => (process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID || '').toLowerCase();
+
+async function assignmentsOf(folder) {
+  const drive = driveClient();
+  return (await buildCourse(await drive.getFolder(folder), drive.listChildren)).assignments;
+}
+
+function who(request) {
+  const email = sessionEmail(request);
+  const role = email && roleOf(email);
+  return role ? { email, ...role } : null;
+}
+
+// The mentee whose chat this is: yourself, or for the mentor the one whose course was asked for.
+const thread = (user, course) => (user.role === 'mentee' ? { email: user.email, course: user.course } : mentees().find((m) => m.course === course));
+const person = async (email) => (await query('SELECT name, picture FROM people WHERE email = $1', [email]))[0] ?? {};
+
+export async function GET(request, { assignments = assignmentsOf } = {}) {
+  const user = who(request);
+  if (!user) return json(401, { error: 'signed_out' });
+  const params = new URL(request.url).searchParams;
+  const mine = user.role === 'mentor';
+  try {
+    // Unread counts, and for the mentor the list of chats.
+    if (!params.has('open')) {
+      const list = mine ? mentees() : [thread(user)];
+      const chats = await Promise.all(list.map(async (m) => {
+        const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [m.email, mine]);
+        const [last] = await query('SELECT body, at FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 1', [m.email]);
+        return { course: m.course, unread, last: last?.body ?? '', at: last?.at ?? null };
+      }));
+      return json(200, { unread: chats.reduce((sum, c) => sum + c.unread, 0), chats });
+    }
+    const chat = thread(user, params.get('open'));
+    if (!chat) return json(404, { error: 'no_chat' });
+    await query('UPDATE messages SET read_at = now() WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [chat.email, mine]);
+    const rows = await query('SELECT id, from_mentor, body, about, at FROM (SELECT * FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 200) recent ORDER BY id', [chat.email]);
+    const body = { messages: rows.map(({ from_mentor: fromMentor, ...m }) => ({ ...m, mine: fromMentor === mine })) };
+    // Asked for once, when the chat opens: who is on the other side, and what a message can be tagged with.
+    if (params.has('first')) {
+      body.with = await person(mine ? chat.email : mentorEmail());
+      body.assignments = (await assignments(chat.course).catch(() => [])).map(({ number, name }) => ({ number, name }));
+    }
+    return json(200, body);
+  } catch (error) {
+    console.error('chat', error.message);
+    return json(502, { error: 'unknown' });
+  }
+}
+
+export async function POST(request, { mail = send } = {}) {
+  const user = who(request);
+  if (!user) return json(401, { error: 'signed_out' });
+  if (!sameOrigin(request)) return json(403, { error: 'forbidden' });
+  const { course, body, about = null } = await request.json().catch(() => ({}));
+  const text = String(body ?? '').trim();
+  if (!text || text.length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
+  const chat = thread(user, course);
+  if (!chat) return json(404, { error: 'no_chat' });
+  const mine = user.role === 'mentor';
+  try {
+    const [{ count }] = await query("SELECT count(*)::int AS count FROM messages WHERE mentee = $1 AND from_mentor = $2 AND at > now() - interval '1 minute'", [chat.email, mine]);
+    if (count >= 20) return json(429, { error: 'busy' });
+    const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor = $2 AND read_at IS NULL', [chat.email, mine]);
+    const [saved] = await query('INSERT INTO messages (mentee, from_mentor, body, about) VALUES ($1, $2, $3, $4) RETURNING id, body, about, at', [chat.email, mine, text, about]);
+    // One email for a run of unread messages, not one each.
+    if (!unread) {
+      const from = mine ? 'Akshay' : (await person(chat.email)).name || 'your mentee';
+      await mail({ to: mine ? chat.email : mentorEmail(), subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, text], link: `${APP}#chat` });
+    }
+    return json(200, { message: { ...saved, mine: true } });
+  } catch (error) {
+    console.error('chat', error.message);
+    return json(502, { error: 'unknown' });
+  }
+}

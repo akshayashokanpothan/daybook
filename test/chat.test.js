@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import * as chat from '../api/chat.js';
+import { sessionCookie } from '../lib/auth.js';
+import { useQuery } from '../lib/db.js';
+
+Object.assign(process.env, { DATABASE_URL: 'postgres://test', MENTOR_EMAIL: 'mentor@x.com', MENTEES: 'a@x.com:course-aaaaaaaa,b@x.com:course-bbbbbbbb' });
+const db = new PGlite();
+useQuery(async (text, params) => (await db.query(text, params)).rows);
+
+const sent = [];
+const deps = { assignments: async () => [{ number: 1, name: 'Mockup' }], mail: async (m) => sent.push(m) };
+const as = (email) => sessionCookie(email).split(';')[0];
+const get = async (email, search = '') => (await chat.GET(new Request(`https://d.test/api/chat${search}`, { headers: { cookie: as(email), host: 'd.test' } }), deps)).json();
+const post = async (email, body, headers = {}) => (await chat.POST(new Request('https://d.test/api/chat', { method: 'POST', headers: { cookie: as(email), host: 'd.test', ...headers }, body: JSON.stringify(body) }), deps)).status;
+
+test('each mentee has a private chat with the mentor, with unread counts and one email per run', async () => {
+  assert.equal(await post('a@x.com', { body: 'Hello', about: 1 }), 200);
+  assert.equal(await post('a@x.com', { body: 'Are you there?' }), 200);
+  assert.deepEqual(sent.map((m) => m.to), ['mentor@x.com']);
+  assert.equal((await get('mentor@x.com')).unread, 2);
+
+  // Naming another course does not move a mentee out of their own chat.
+  assert.deepEqual((await get('b@x.com', '?open=course-aaaaaaaa')).messages, []);
+  await post('b@x.com', { course: 'course-aaaaaaaa', body: 'Mine' });
+  const open = await get('mentor@x.com', '?open=course-aaaaaaaa&first=1');
+  assert.deepEqual(open.messages.map((m) => [m.body, m.mine, m.about]), [['Hello', false, 1], ['Are you there?', false, null]]);
+  assert.equal(open.assignments[0].name, 'Mockup');
+  assert.equal((await get('mentor@x.com')).unread, 1);
+
+  assert.equal(await post('mentor@x.com', { course: 'course-aaaaaaaa', body: 'Yes' }), 200);
+  assert.equal(sent.at(-1).to, 'a@x.com');
+  assert.equal((await get('a@x.com')).unread, 1);
+});
+
+test('empty, oversized, cross-site and stranger messages are refused', async () => {
+  assert.equal(await post('a@x.com', { body: '  ' }), 400);
+  assert.equal(await post('a@x.com', { body: 'x'.repeat(4001) }), 400);
+  assert.equal(await post('a@x.com', { body: 'x', about: 'y' }), 400);
+  assert.equal(await post('a@x.com', { body: 'x' }, { origin: 'https://evil.test' }), 403);
+  assert.equal(await post('stranger@x.com', { body: 'x' }), 401);
+  assert.equal(await post('mentor@x.com', { course: 'nope', body: 'x' }), 404);
+});

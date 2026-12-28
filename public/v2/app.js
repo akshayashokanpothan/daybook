@@ -3,6 +3,7 @@ import COURSES from '../courses.js';
 import { showSplash, splashSeen, hideSplash } from '../splash.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, session, signOut, store as keep, syncMentee } from './account.js';
+import { checkUnread, leaveChat, showChat } from './chat.js';
 
 const SAMPLE = 'sample';
 
@@ -59,17 +60,7 @@ function when(start, end) {
 // The saved copy can be hours old, so drop sessions that have ended since.
 const comingUp = () => (course?.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
 
-// The navbar's round shortcut into the next session's call.
-function markJoin() {
-  const next = comingUp()[0];
-  const button = $('join');
-  button.hidden = !next?.meet;
-  if (button.hidden) return;
-  button.href = next.meet;
-  button.title = `${next.course}, ${when(next.start, next.end)}`;
-  $('join-for').textContent = ` for ${button.title} (opens in a new tab)`;
-}
-document.addEventListener('visibilitychange', markJoin);
+document.addEventListener('visibilitychange', () => { if (me && document.visibilityState === 'visible') checkUnread(); });
 
 const ticks = (key) => new Set(store.get(key, []));
 const subKey = (courseId) => `sub:${courseId}`;
@@ -299,6 +290,12 @@ function monthHtml() {
 
 const row = (badge, title, note, attrs, urgent = false) => `<li><a class="item" ${attrs}><em>${esc(badge)}</em><span><b>${esc(title)}</b><small${urgent ? ' class="urgent"' : ''}>${esc(note)}</small></span>${OUT}</a></li>`;
 
+// The next calls, for the mentor. A mentee finds them under "Up next".
+function callsHtml() {
+  const rows = comingUp().filter((s) => s.meet).map(({ start, end, meet, course: name }) => row(new Date(start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), name, `${when(start, end)} · Google Meet`, `href="${esc(meet)}" target="_blank" rel="noopener"`));
+  return rows.length ? `<h2 class="label">Next call</h2><ul class="list">${rows.join('')}</ul>` : '';
+}
+
 function upNextHtml() {
   const rows = comingUp().map(({ start, end, meet, course: name }) => {
     const [day, time] = when(start, end).split(', ');
@@ -333,7 +330,7 @@ function reviewHtml() {
   return `<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
-    <h2 class="label">Mentees</h2><ul class="list">${team.map((m) => `<li><button type="button" class="item who" data-view="${esc(m.email)}">${face(m)}<span><b>${esc(m.name)}</b><small>${m.submissions.length} submitted · ${m.progress.done?.length ?? 0} sessions completed</small></span>${OUT}</button></li>`).join('')}</ul>`;
+    ${callsHtml()}<h2 class="label">Mentees</h2><ul class="list">${team.map((m) => `<li><button type="button" class="item who" data-view="${esc(m.email)}">${face(m)}<span><b>${esc(m.name)}</b><small>${m.submissions.length} submitted · ${m.progress.done?.length ?? 0} sessions completed</small></span>${OUT}</button></li>`).join('')}</ul>`;
 }
 
 const menteeFor = (folder) => me.mentees.find((m) => m.course === folder) ?? me.mentees[0];
@@ -578,18 +575,28 @@ function paint(page, trackId) {
   renderHome(page, trackId);
   $('profile').hidden = false;
   $('find').hidden = false;
-  markJoin();
 }
 
 async function route({ force = false } = {}) {
   if (clientId && !me) return (hideSplash(), renderSignIn());
   let [folder, trackId] = readHash();
+  if (me) {
+    $('chat').hidden = false;
+    if (folder === 'chat') {
+      hideSplash();
+      $('find').hidden = true;
+      $('profile').hidden = false;
+      $('foot').textContent = '';
+      return showChat({ main, me, course: trackId, setHead, toast });
+    }
+    leaveChat();
+    checkUnread();
+  }
   // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
   const page = PAGES[folder] ? folder : trackId ? 'sessions' : '';
   if (PAGES[folder]) folder = '';
   if (folder === 'profile') {
     hideSplash();
-    markJoin();
     return renderProfile();
   }
   // A mentee only ever opens their own course; the mentor opens a mentee's.
@@ -600,7 +607,6 @@ async function route({ force = false } = {}) {
     $('brand').href = '#setup';
     $('foot').textContent = '';
     hideSplash();
-    markJoin();
     $('profile').hidden = true;
     $('find').hidden = true;
     return renderSetup();
@@ -633,7 +639,6 @@ async function route({ force = false } = {}) {
     main.innerHTML = '';
     $('tabs').hidden = true;
     $('profile').hidden = true;
-    markJoin();
     showSplash();
   }
   if (!force && Date.now() - fetchedAt < 60_000) return;
@@ -646,6 +651,7 @@ async function route({ force = false } = {}) {
     await splashSeen();
     const [first, nowTrack] = readHash();
     const nowFolder = PAGES[first] ? '' : asFolder(first);
+    if (me && first === 'chat') { course = fresh; return; } // The chat stays on screen.
     if (!me && (nowFolder || id) !== id) return;
     course = fresh;
     if (JSON.stringify(fresh) !== before) draw(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
@@ -653,13 +659,13 @@ async function route({ force = false } = {}) {
   } catch (error) {
     await splashSeen();
     const [now] = readHash();
+    if (me && now === 'chat') { fetchedAt = 0; return; }
     if (!me && (PAGES[now] ? id : asFolder(now) || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || fault || error === 'not_shared') {
       course = null;
       forget(id);
-      markJoin();
       $('profile').hidden = true;
       renderProblem(fault ? 'broken' : typeof error === 'string' ? error : 'unknown', fault);
       hideSplash();
@@ -771,7 +777,7 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('hashchange', (event) => {
   // Switching course keeps your place; moving to another page starts at the top.
-  const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : b ? 'sessions' : a; };
+  const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : a === 'chat' ? `chat/${b}` : b ? 'sessions' : a; };
   route();
   if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
 });
@@ -792,7 +798,7 @@ async function start() {
   route();
 }
 
-if (['tabs', 'join', 'join-for', 'profile', 'subtitle', 'find', 'search', 'review'].every($)) start();
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review'].every($)) start();
 else if (!sessionStorage.getItem('healed2')) {
   sessionStorage.setItem('healed2', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
