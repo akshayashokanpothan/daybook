@@ -3,10 +3,10 @@ import { call } from './account.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const icon = (paths) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const BACK = icon('<path d="m15 18-6-6 6-6" />');
-const SEND = icon('<path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" />');
-const TAG = icon('<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" /><circle cx="7.5" cy="7.5" r=".8" />');
+const icon = (paths) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const BACK = icon('<path d="M15 18L9 12L15 6"/>');
+const SEND = icon('<path d="M10.0296 15.7599C9.8799 15.3463 9.64105 14.9706 9.32999 14.6595C9.01893 14.3485 8.64326 14.1096 8.22961 13.9599L2.51961 11.8799C2.35457 11.789 2.21857 11.6534 2.12726 11.4886C2.03594 11.3238 1.99304 11.1366 2.00349 10.9485C2.01394 10.7604 2.07732 10.579 2.18632 10.4254C2.29533 10.2717 2.44552 10.1519 2.61961 10.0799L19.6196 3.07991C19.8013 3.00717 20.0004 2.98936 20.1922 3.0287C20.3839 3.06803 20.5599 3.16278 20.6983 3.30119C20.8367 3.43961 20.9315 3.6156 20.9708 3.80735C21.0102 3.9991 20.9923 4.19819 20.9196 4.37991L13.9196 21.3799C13.842 21.5649 13.7105 21.7223 13.5422 21.8316C13.3739 21.9409 13.1766 21.9971 12.976 21.9928C12.7754 21.9884 12.5807 21.9239 12.4173 21.8074C12.2538 21.691 12.1292 21.5281 12.0596 21.3399L10.0296 15.7599Z"/><path d="M20.6998 3.2998L9.33984 14.6598"/>');
+const TAG = icon('<path d="M12.586 2.586C12.211 2.2109 11.7024 2.00011 11.172 2H4C3.46957 2 2.96086 2.21071 2.58579 2.58579C2.21071 2.96086 2 3.46957 2 4V11.172C2.00011 11.7024 2.2109 12.211 2.586 12.586L11.29 21.29C11.7445 21.7416 12.3592 21.9951 13 21.9951C13.6408 21.9951 14.2555 21.7416 14.71 21.29L21.29 14.71C21.7416 14.2555 21.9951 13.6408 21.9951 13C21.9951 12.3592 21.7416 11.7445 21.29 11.29L12.586 2.586Z"/><path d="M7.5 8C7.77614 8 8 7.77614 8 7.5C8 7.22386 7.77614 7 7.5 7C7.22386 7 7 7.22386 7 7.5C7 7.77614 7.22386 8 7.5 8Z" fill="currentColor" stroke="none"/>');
 const pad = (n) => String(n).padStart(2, '0');
 const face = (person) => `<img class="face" src="${esc(person?.picture || '/avatar.svg')}" alt="" referrerpolicy="no-referrer">`;
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
