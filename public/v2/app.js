@@ -720,6 +720,13 @@ const NOTES_ICON = fileIcon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a
 const PLAY_ICON = fileIcon('<polygon points="7 4 20 12 7 20" />');
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
+// Videos to watch after a session, picked by course and date.
+const TUTORIALS = [{ course: /\bUI\b/i, date: /^28(th)? Dec/i, url: 'https://www.youtube.com/watch?v=1SNZRCVNizg' }];
+function watchHtml(track, day, label, size = '') {
+  const video = TUTORIALS.find((v) => v.course.test(track.name) && v.date.test(day.date ?? ''));
+  return video ? `<a class="btn ${size} k-watch" href="${video.url}" target="_blank" rel="noopener">${PLAY_ICON}Watch Tutorial<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '';
+}
+
 // Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
 function sortFiles(day) {
   const first = (kind) => {
@@ -765,7 +772,7 @@ function latestHtml(selected) {
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}</div>
+    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}${watchHtml(track, day, label)}</div>
   </section>`;
   }).join('');
 }
@@ -785,7 +792,7 @@ function sessionHtml(track, day, done) {
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${title}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
-      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }
