@@ -1,8 +1,8 @@
 // Routes live in the hash:  #folder  or  #folder/track
 import COURSES from '../courses.js';
-import { showSplash, splashSeen, hideSplash } from '../splash.js';
+import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
-import { call, googleButton, session, signOut, store as keep, syncMentee } from './account.js';
+import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, showChat } from './chat.js';
 
 const SAMPLE = 'sample';
@@ -320,12 +320,14 @@ function upNextHtml() {
 let me = null;
 let clientId = null;
 let team = []; // The mentor's view of each mentee's saved work.
+let teamLoading = true;
 const mentor = () => me?.role === 'mentor';
 
 const face = (person) => `<img class="face" src="${esc(person?.picture || '/avatar.svg')}" alt="" referrerpolicy="no-referrer">`;
 
 function reviewHtml() {
   setHead('Review', today());
+  if (teamLoading) return `<p class="note" role="status">Loading your mentees' work.</p>${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   return `<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
@@ -786,16 +788,41 @@ window.addEventListener('hashchange', (event) => {
 $('review-send').addEventListener('click', ({ currentTarget }) => sendFeedback(currentTarget));
 $('review-close').addEventListener('click', () => $('review').close());
 
+// Draws again once something has arrived, without disturbing a chat or anything being typed.
+function redraw() {
+  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open) return;
+  route();
+}
+
+function signedIn(user) {
+  me = user;
+  try { localStorage.setItem('v2', '1'); } catch { /* private mode */ } // The plain address now opens this version.
+  $('profile').querySelector('img').src = me.picture || '/avatar.svg';
+}
+
 async function start() {
+  // Never a blank screen while waiting: the last person's saved pages, or else the loading screen.
+  const last = lastUser();
+  if (last) {
+    clientId = 'saved';
+    signedIn(last);
+    route();
+  } else {
+    main.innerHTML = '';
+    showSplash();
+  }
   const state = await session();
   clientId = state.clientId;
-  me = state.user;
-  if (me) {
-    try { localStorage.setItem('v2', '1'); } catch { /* private mode */ } // The plain address now opens this version.
-    $('profile').querySelector('img').src = me.picture || '/avatar.svg';
-    await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
+  if (!state.user) {
+    me = null;
+    leaveChat();
+    return route();
   }
-  route();
+  signedIn(state.user);
+  if (!last) route();
+  await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
+  teamLoading = false;
+  redraw();
 }
 
 if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review'].every($)) start();

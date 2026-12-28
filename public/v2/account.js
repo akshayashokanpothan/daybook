@@ -10,6 +10,9 @@ export async function call(path, body, method = body ? 'POST' : 'GET') {
   return data;
 }
 
+// Who was signed in here last, so their pages can draw before the server answers.
+export const lastUser = () => read('me', null);
+
 // { clientId, user }. Offline, the last signed-in person still opens their saved copy.
 export async function session() {
   try {

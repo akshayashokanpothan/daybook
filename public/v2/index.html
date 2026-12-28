@@ -35,7 +35,7 @@
     </nav>
     <a class="go" id="chat" href="#chat" aria-label="Chat" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg><i id="unread" hidden></i></a>
   </div>
-  <main id="main" tabindex="-1"></main>
+  <main id="main" tabindex="-1"><div class="loading boot" role="status"><div class="align" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p>Things are getting aligned</p></div></main>
   <footer class="foot"><span>A little better, every day. Mentorship by Akshay Ashokan Pothan.</span><span id="foot"></span></footer>
 </div>
 <dialog class="search" id="search" aria-label="Search">
@@ -57,7 +57,7 @@
   // Never leave a blank screen: if nothing has appeared, offer a clean reload.
   setTimeout(function () {
     var main = document.getElementById('main');
-    if (main.firstChild || document.querySelector('.splash')) return;
+    if ((main.firstChild && !main.querySelector('.boot')) || document.querySelector('.splash')) return;
     main.innerHTML = '<div class="setup"><div class="hero"><h1>Daybook did not load</h1><p>Check your connection, then reload.</p></div><div class="row"><button class="btn primary" type="button">Reload</button></div></div>';
     main.querySelector('button').onclick = function () {
       Promise.resolve(window.caches && caches.keys())
