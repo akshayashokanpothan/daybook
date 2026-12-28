@@ -832,7 +832,7 @@ function renderProblem(code, detail = '') {
     <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
 }
 
-const themePick = () => { try { return localStorage.getItem('theme') || 'light'; } catch { return 'light'; } };
+const themePick = () => { try { return localStorage.getItem('theme') || 'dark'; } catch { return 'dark'; } };
 const appearanceHtml = () => `<div class="appearance"><span>Appearance</span><div class="switch" role="group" aria-label="Appearance">${['light', 'dark', 'auto']
   .map((id) => `<button type="button" data-look="${id}" aria-pressed="${themePick() === id}">${id[0].toUpperCase()}${id.slice(1)}</button>`).join('')}</div></div>`;
 
@@ -840,6 +840,16 @@ function setLook(button) {
   try { localStorage.setItem('theme', button.dataset.look); } catch { /* private mode */ }
   window.applyTheme?.();
   button.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === button));
+}
+
+// Said once on each device, the first time it opens in the dark.
+function tellDark() {
+  if (document.documentElement.dataset.theme !== 'dark') return;
+  try {
+    if (localStorage.getItem('darkTold')) return;
+    localStorage.setItem('darkTold', '1');
+  } catch { return; }
+  $('dark-new').showModal();
 }
 
 function renderProfile() {
@@ -1133,6 +1143,11 @@ window.addEventListener('hashchange', (event) => {
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
 $('review-send').addEventListener('click', ({ currentTarget }) => sendFeedback(currentTarget));
 $('review-close').addEventListener('click', () => $('review').close());
+$('dark-keep').addEventListener('click', () => $('dark-new').close());
+$('dark-light').addEventListener('click', () => {
+  $('dark-new').close();
+  location.hash = 'profile';
+});
 $('naming-send').addEventListener('click', ({ currentTarget }) => saveName(currentTarget));
 $('naming-close').addEventListener('click', () => $('naming').close());
 $('naming-text').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveName($('naming-send')); });
@@ -1147,7 +1162,7 @@ $('session').addEventListener('change', ({ target }) => {
 
 // Draws again once something has arrived, without disturbing a chat or anything being typed.
 function redraw() {
-  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open || $('session').open || $('naming').open) return;
+  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open || $('session').open || $('naming').open || $('dark-new').open) return;
   route();
 }
 
@@ -1179,15 +1194,16 @@ async function start() {
   signedIn(state.user);
   syncPush();
   if (!last) route();
+  tellDark();
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming'].every($)) start();
-else if (!sessionStorage.getItem('healed4')) {
-  sessionStorage.setItem('healed4', '1');
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new'].every($)) start();
+else if (!sessionStorage.getItem('healed5')) {
+  sessionStorage.setItem('healed5', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 
