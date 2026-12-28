@@ -64,3 +64,16 @@ test('other sites and removed people are refused', async () => {
   process.env.MENTEES = 'b@x.com:course-bbbbbbbb';
   assert.equal((await work.GET(request(null, a), deps)).status, 401);
 });
+
+test('only the mentor names a session, and the mentee sees it', async () => {
+  process.env.MENTEES = 'a@x.com:course-aaaaaaaa';
+  const [a, mentor] = [await signIn('a@x.com'), await signIn('mentor@x.com')];
+  const named = { action: 'name', course: 'course-aaaaaaaa', item: 'track-ux-folder/5', name: ' Research basics ' };
+  assert.equal((await post(a, named))[0], 403);
+  assert.equal((await post(mentor, { ...named, course: 'course-zzzzzzzz' }))[0], 400);
+  assert.equal((await post(mentor, named))[0], 200);
+  const names = async () => (await (await work.GET(request(null, a), deps)).json()).names;
+  assert.deepEqual(await names(), { 'track-ux-folder/5': 'Research basics' });
+  await post(mentor, { ...named, name: '' });
+  assert.deepEqual(await names(), {});
+});

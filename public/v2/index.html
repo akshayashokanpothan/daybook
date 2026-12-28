@@ -57,6 +57,14 @@
   <button type="button" class="btn primary wide" id="session-send">Schedule and invite</button>
   <p class="note" id="session-note"></p>
 </dialog>
+<dialog class="search sheet" id="naming" aria-labelledby="naming-head">
+  <div class="bar"><button type="button" id="naming-close">Close</button></div>
+  <p class="meta" id="naming-meta"></p>
+  <h2 id="naming-head">Session name</h2>
+  <input id="naming-text" type="text" maxlength="120" autocomplete="off" aria-labelledby="naming-head" placeholder="What the session covered">
+  <p class="err" id="naming-error" role="alert"></p>
+  <button type="button" class="btn primary wide" id="naming-send">Save name</button>
+</dialog>
 <dialog class="search sheet" id="review" aria-labelledby="review-title">
   <div class="bar"><button type="button" id="review-close">Close</button><a class="btn small" id="review-link" target="_blank" rel="noopener">Open link</a></div>
   <p class="note" id="review-meta"></p><h2 id="review-title"></h2>

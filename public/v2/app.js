@@ -445,6 +445,38 @@ async function loadTeam() {
   team.forEach((m) => keep(m.course, m));
 }
 
+function openName(item) {
+  const [trackId, key] = item.split('/');
+  const day = course.tracks.find((t) => t.id === trackId)?.days.find((d) => d.key === key);
+  if (!day) return;
+  $('naming').dataset.item = item;
+  $('naming').dataset.course = course.id;
+  $('naming-meta').textContent = [dayLabel(day), day.date].filter(Boolean).join(' · ');
+  $('naming-text').value = day.named || day.title || '';
+  $('naming-error').textContent = '';
+  $('naming').showModal();
+  $('naming-text').focus();
+}
+
+async function saveName(button) {
+  const { item, course: folder } = $('naming').dataset;
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const { name } = await call('/api/work', { action: 'name', course: folder, item, name: $('naming-text').value });
+    const names = store.get(`names:${folder}`, {});
+    if (name) names[item] = name; else delete names[item];
+    store.set(`names:${folder}`, names);
+    $('naming').close();
+    route();
+    toast(name ? 'Session named.' : 'Name removed.');
+  } catch {
+    $('naming-error').textContent = 'Not saved. Check your connection and try again.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function openReview(assignment, email) {
   const mentee = team.find((m) => (email ? m.email === email : m.course === course?.id));
   const item = mentee?.submissions.find((s) => s.assignment === assignment);
@@ -580,7 +612,15 @@ function dayLabel(day) {
   return `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
 }
 
-const dayTitle = (day) => day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`);
+const dayTitle = (day) => day.named || day.title || day.date || `Session ${day.n}`;
+
+// The mentor's names sit beside the folder's own, so a new copy from Drive still compares equal.
+function applyNames() {
+  const names = store.get(`names:${course.id}`, {});
+  for (const track of course.tracks) for (const day of track.days) day.named = names[`${track.id}/${day.key}`];
+}
+const asDrive = (value) => JSON.stringify(value, (key, v) => (key === 'named' ? undefined : v));
+const PEN = svg('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />');
 
 // What a file is shows before its name is read: slides first, then notes, then everything else.
 const fileIcon = (paths) => `<svg class="kind" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -643,12 +683,17 @@ function sessionHtml(track, day, done) {
   const key = `${track.id}/${day.key}`;
   const label = dayLabel(day);
   const { notes, slides, others } = sortFiles(day);
-  const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
+  const named = day.named || day.title;
+  const detail = [named && day.date, day.description].filter(Boolean).map(esc).join(' · ');
+  // After a session the mentor names it here; a name already there is tapped to change it.
+  const edit = mentor() && !done ? `data-name="${esc(key)}"` : '';
+  const title = edit && named ? `<button type="button" class="rename" ${edit}>${esc(named)}<span class="sr">, change name</span></button>` : esc(dayTitle(day));
+  const add = edit && !named ? `<button type="button" class="addname" ${edit}>${PEN}Add session name<span class="sr"> for ${label}</span></button>` : '';
   const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
 
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
-    <div><h3><span class="sr">${label}: </span>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
+    <div><h3><span class="sr">${label}: </span>${title}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
       <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
@@ -738,6 +783,7 @@ async function load(id) {
 }
 
 function paint(page, trackId) {
+  applyNames();
   $('brand').href = link(course.id);
   $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}${me ? '' : '<a href="#setup">Use another folder</a>'}`;
   renderHome(page, trackId);
@@ -824,7 +870,7 @@ async function route({ force = false } = {}) {
 
   // Show the saved copy first, then redraw only if Drive has changed.
   fetchedAt = Date.now();
-  const before = JSON.stringify(course);
+  const before = asDrive(course);
   try {
     const fresh = await load(id);
     await splashSeen();
@@ -833,7 +879,8 @@ async function route({ force = false } = {}) {
     if (me && first === 'chat') { course = fresh; return; } // The chat stays on screen.
     if (!me && (nowFolder || id) !== id) return;
     course = fresh;
-    if (JSON.stringify(fresh) !== before) draw(pageFor(first, nowTrack), nowTrack);
+    applyNames();
+    if (asDrive(fresh) !== before) draw(pageFor(first, nowTrack), nowTrack);
     hideSplash();
   } catch (error) {
     await splashSeen();
@@ -924,10 +971,11 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-signout], [data-notify]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-signout], [data-notify]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
+  else if (hit.dataset.name) openName(hit.dataset.name);
   else if (hit.dataset.view) {
     course = null;
     const { course: folder } = team.find((m) => m.email === hit.dataset.view);
@@ -971,6 +1019,9 @@ window.addEventListener('hashchange', (event) => {
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
 $('review-send').addEventListener('click', ({ currentTarget }) => sendFeedback(currentTarget));
 $('review-close').addEventListener('click', () => $('review').close());
+$('naming-send').addEventListener('click', ({ currentTarget }) => saveName(currentTarget));
+$('naming-close').addEventListener('click', () => $('naming').close());
+$('naming-text').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveName($('naming-send')); });
 $('new-session').addEventListener('click', openSession);
 $('session-close').addEventListener('click', () => $('session').close());
 $('session-send').addEventListener('click', ({ currentTarget }) => schedule(currentTarget));
@@ -982,7 +1033,7 @@ $('session').addEventListener('change', ({ target }) => {
 
 // Draws again once something has arrived, without disturbing a chat or anything being typed.
 function redraw() {
-  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open || $('session').open) return;
+  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open || $('session').open || $('naming').open) return;
   route();
 }
 
@@ -1020,9 +1071,9 @@ async function start() {
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session'].every($)) start();
-else if (!sessionStorage.getItem('healed3')) {
-  sessionStorage.setItem('healed3', '1');
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming'].every($)) start();
+else if (!sessionStorage.getItem('healed4')) {
+  sessionStorage.setItem('healed4', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 

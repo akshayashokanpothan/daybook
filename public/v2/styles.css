@@ -337,6 +337,10 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .btn .kind { flex: none; width: 15px; height: 15px; }
 .btn.file .kind + span { flex: 1; }
 
+/* Naming a session */
+.rename { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.addname { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: #1D4ED8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
 /* Reactions */
 .bubble { position: relative; }
 .bubble p { cursor: pointer; }
