@@ -258,7 +258,7 @@ function renderHome(page, trackId) {
   const track = course.tracks.find((t) => t.id === (trackId ?? shownTrack)) ?? course.tracks[0];
   shownTrack = track?.id;
   document.title = PAGES[page] ? `${PAGES[page]} | Daybook` : 'Daybook';
-  if (mentor()) main.innerHTML = page === 'mentee' ? menteeHtml() : page === 'mentees' ? menteesHtml() : reviewHtml();
+  if (mentor()) main.innerHTML = page === 'mentee' ? menteeHtml() : page === 'mentees' ? menteesHtml() : page === 'sessions' ? mentorSessionsHtml(track) : reviewHtml();
   else if (page === 'todo') main.innerHTML = todoHtml();
   else if (page === 'assignments') {
     main.innerHTML = assignmentsHtml();
@@ -406,7 +406,21 @@ function menteeHtml() {
     ${assignments ? `<h2 class="label">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
 }
 
-// The mentor's navbar: Review, Mentees and Chats.
+// The mentor's Sessions page: the calls ahead and every day's files. No ticks, those belong to the mentee.
+function mentorSessionsHtml(track) {
+  setHead('Sessions', track ? describe(track).title : today());
+  const pick = (items, label) => (items.length < 2 ? '' : `<nav class="chips" aria-label="${label}">${items.map(([id, name, on]) => `<a class="chip" href="${link('sessions', id)}"${on ? ' aria-current="true"' : ''}>${esc(name)}</a>`).join('')}</nav>`);
+  const mentees = pick(me.mentees.map((m) => [m.course, m.name, m.course === course.id]), 'Mentee');
+  if (!track) return mentees + callsHtml() + NONE;
+  const tracks = pick(course.tracks.map((t) => [t.id, describe(t).title.replace(/ mentorship$/i, ''), t === track]), 'Course');
+  const days = track.days.filter((day) => filter === 'all' || day.files.some((f) => f.kind === filter)).reverse();
+  const filters = Object.entries(FILTERS).filter(([key]) => key !== 'todo').map(([key, name]) => `<button type="button" class="chip" data-filter="${key}" aria-pressed="${key === filter}">${name}</button>`).join('');
+  return `${mentees}${callsHtml()}<h2 class="label">All sessions</h2>${tracks}
+    <div class="chips" role="group" aria-label="Show">${filters}</div>
+    <ol class="list sessions">${days.map((day) => sessionHtml(track, day)).join('') || '<li class="next">Nothing here.</li>'}</ol>`;
+}
+
+// The mentor's navbar: Review, Mentees, Sessions and Chats.
 function mentorNav() {
   const tabs = $('tabs');
   if (tabs.classList.contains('mentor')) return;
@@ -415,7 +429,8 @@ function mentorNav() {
   const icon = (paths) => `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const review = nav.querySelector('[data-page="assignments"] svg').outerHTML;
   nav.innerHTML = `<a href="#" data-page="home">${review}<span>Review</span></a>
-    <a href="#mentees" data-page="mentees">${icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />')}<span>Mentees</span></a>`;
+    <a href="#mentees" data-page="mentees">${icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />')}<span>Mentees</span></a>
+    <a href="#sessions" data-page="sessions">${icon('<rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />')}<span>Sessions</span></a>`;
 }
 
 const menteeFor = (folder) => me.mentees.find((m) => m.course === folder) ?? me.mentees[0];
@@ -569,7 +584,7 @@ function sessionHtml(track, day, done) {
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
       <div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}${others.map((f) => `<a class="btn small file" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
-    <label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>
+    ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }
 
@@ -665,7 +680,7 @@ function paint(page, trackId) {
 
 // Which page an address means, which differs for the mentor.
 const pageFor = (first, second) => {
-  if (mentor()) return first === 'mentees' ? (second ? 'mentee' : 'mentees') : '';
+  if (mentor()) return first === 'mentees' ? (second ? 'mentee' : 'mentees') : first === 'sessions' ? 'sessions' : '';
   return PAGES[first] ? first : second ? 'sessions' : '';
 };
 
@@ -688,7 +703,8 @@ async function route({ force = false } = {}) {
   // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
   const page = pageFor(folder, trackId);
   // The mentor's pages name a mentee after the slash, if at all.
-  if (mentor() && folder !== 'profile') folder = folder === 'mentees' ? trackId ?? '' : '';
+  // On Sessions the part after the slash can also be one of the mentee's courses.
+  if (mentor() && folder !== 'profile') folder = folder === 'mentees' || (folder === 'sessions' && me.mentees.some((m) => m.course === trackId)) ? trackId ?? '' : '';
   if (PAGES[folder]) folder = '';
   if (folder === 'profile') {
     hideSplash();
