@@ -31,7 +31,7 @@ createServer(async (req, res) => {
     return res.end(await reply.text());
   }
   try {
-    const path = pathname === '/' ? 'index.html' : normalize(decodeURIComponent(pathname));
+    const path = pathname.endsWith('/') ? join(normalize(decodeURIComponent(pathname)), 'index.html') : normalize(decodeURIComponent(pathname));
     const body = await readFile(join(import.meta.dirname, 'public', path));
     res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
     res.end(body);

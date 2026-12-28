@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-start="1l8W1itd-X3dGFK3ondiODCdvU-EQ723t">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daybook</title>
+<meta name="claude:search" content="Daybook is a light companion for one-on-one product design mentorship. It lists UX and UI sessions day by day from a Google Drive folder, links each day's notes and slide deck, and lets a mentee mark sessions as completed.">
+<meta name="description" content="A little better, every day. Notes and slide decks from your one-on-one mentorship, day by day.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" id="manifest" href="/api/manifest">
+<meta name="apple-mobile-web-app-title" content="Daybook">
+<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/v2/tokens.css">
+<link rel="stylesheet" href="/v2/styles.css">
+</head>
+<body>
+<a class="skip" href="#main" data-skip>Skip to content</a>
+<div class="wrap">
+  <header class="top" id="top" tabindex="-1">
+    <div class="heading"><h1><a id="brand" href="#">Daybook</a></h1><p id="subtitle">A little better, every day.</p></div>
+    <div class="actions">
+      <button class="round" type="button" id="find" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg><span class="sr">Search</span></button>
+      <a class="avatar" id="profile" href="#profile" hidden><img src="/avatar.svg" alt="Profile" width="44" height="44"></a>
+    </div>
+  </header>
+  <div class="tabs" id="tabs" hidden>
+    <nav aria-label="Sections">
+      <a href="#" data-page="home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg><span>Home</span></a>
+      <a href="#todo" data-page="todo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /><path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" /></svg><span>To do</span></a>
+      <a href="#assignments" data-page="assignments"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" /></svg><span>Work</span></a>
+      <a href="#sessions" data-page="sessions"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></svg><span>Class</span></a>
+    </nav>
+    <a class="go" id="join" target="_blank" rel="noopener" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /><rect x="2" y="6" width="14" height="12" rx="2" /></svg><span class="sr">Join now<span id="join-for"></span></span></a>
+  </div>
+  <main id="main" tabindex="-1"></main>
+  <footer class="foot"><span>A little better, every day. Mentorship by Akshay Ashokan Pothan.</span><span id="foot"></span></footer>
+</div>
+<dialog class="search" id="search" aria-label="Search">
+  <div class="bar"><input id="query" type="search" autocomplete="off" placeholder="Search sessions, work, to do" aria-label="Search sessions, work and to do"><button type="button" data-close>Cancel</button></div>
+  <ul class="list" id="results" aria-live="polite"></ul>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript>Daybook needs JavaScript to list your sessions.</noscript>
+<script>
+  // Never leave a blank screen: if nothing has appeared, offer a clean reload.
+  setTimeout(function () {
+    var main = document.getElementById('main');
+    if (main.firstChild || document.querySelector('.splash')) return;
+    main.innerHTML = '<div class="setup"><div class="hero"><h1>Daybook did not load</h1><p>Check your connection, then reload.</p></div><div class="row"><button class="btn primary" type="button">Reload</button></div></div>';
+    main.querySelector('button').onclick = function () {
+      Promise.resolve(window.caches && caches.keys())
+        .then(function (keys) { return Promise.all((keys || []).map(function (key) { return caches.delete(key); })); })
+        .then(function () { location.reload(); }, function () { location.reload(); });
+    };
+  }, 8000);
+</script>
+<script type="module" src="/v2/app.js"></script>
+</body>
+</html>

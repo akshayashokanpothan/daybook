@@ -1,0 +1,692 @@
+// Routes live in the hash:  #folder  or  #folder/track
+import COURSES from '../courses.js';
+import { showSplash, splashSeen, hideSplash } from '../splash.js';
+import { pixel } from './pixel.js';
+
+const SAMPLE = 'sample';
+
+const $ = (id) => document.getElementById(id);
+const main = $('main');
+const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const link = (...parts) => `#${parts.map(encodeURIComponent).join('/')}`;
+const readHash = () => location.hash.slice(1).split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } });
+// Anything after # that cannot be a folder is ignored, so a stray address still opens the course.
+const asFolder = (part) => (part === SAMPLE || part === 'setup' || /^[\w-]{10,100}$/.test(part) ? part : '');
+const store = {
+  get: (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
+  set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+};
+
+// Icons from Lucide (ISC licence), the set Trace uses.
+const svg = (paths) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const OUT = svg('<path d="M7 7h10v10" /><path d="M7 17 17 7" />');
+const SEND = svg('<path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" />');
+const NEW_TAB = '<span class="sr"> (opens in a new tab)</span>';
+const doneKey = (courseId) => `done:${courseId}`;
+const doneSet = (courseId) => new Set(store.get(doneKey(courseId), []));
+
+// The planned title and length when the folder is a known course, else what Drive says.
+function describe(track) {
+  const plan = COURSES.find((c) => c.match.test(track.name));
+  const last = Math.max(...track.days.map((day) => day.to ?? day.n));
+  return {
+    title: plan?.title ?? track.name.replace(/^[^\p{L}\p{N}]+/u, ''),
+    days: Math.max(plan?.days ?? 0, last),
+    last,
+    summary: plan?.summary ?? '',
+  };
+}
+
+function driveUrl({ id, mime }) {
+  const app = { document: 'document', presentation: 'presentation', spreadsheet: 'spreadsheets' }[mime.split('google-apps.')[1]];
+  return app ? `https://docs.google.com/${app}/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+}
+
+const openAttrs = (file) => (course.id === SAMPLE
+  ? `href="${link(SAMPLE)}" data-sample`
+  : `href="${driveUrl(file)}" target="_blank" rel="noopener"`) + ` title="${esc(file.fullName)}"`;
+
+// "Today, 7:30 PM" in the viewer's own time zone.
+function when(start, end) {
+  const from = new Date(start);
+  const days = Math.round((new Date(from).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+  const time = from.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : from.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return from <= Date.now() && Date.now() < new Date(end) ? 'Happening now' : `${day}, ${time}`;
+}
+
+// The saved copy can be hours old, so drop sessions that have ended since.
+const comingUp = () => (course?.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
+
+// The navbar's round shortcut into the next session's call.
+function markJoin() {
+  const next = comingUp()[0];
+  const button = $('join');
+  button.hidden = !next?.meet;
+  if (button.hidden) return;
+  button.href = next.meet;
+  button.title = `${next.course}, ${when(next.start, next.end)}`;
+  $('join-for').textContent = ` for ${button.title} (opens in a new tab)`;
+}
+document.addEventListener('visibilitychange', markJoin);
+
+const ticks = (key) => new Set(store.get(key, []));
+const subKey = (courseId) => `sub:${courseId}`;
+const stepSet = (courseId) => ticks(`steps:${courseId}`);
+const todoKey = (courseId) => `todo:${courseId}`;
+const pad = (n) => String(n).padStart(2, '0');
+const stamp = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/^(\w+),/, '$1');
+const shortDate = (time) => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+
+// The big page title and the line under it.
+function setHead(title, sub = '') {
+  $('brand').textContent = title;
+  $('subtitle').textContent = sub;
+}
+
+// The description's lines: "•" lines are things to tick, the rest are notes.
+function todoItems(todo) {
+  const lines = (todo.description ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const bullets = lines.filter((line) => /^[•\-*]/.test(line));
+  return {
+    items: (bullets.length ? bullets : lines).map((line) => ({ key: `${todo.name}/${line}`, text: line.replace(/^[•\-*]\s*/, '') })),
+    notes: bullets.length ? lines.filter((line) => !bullets.includes(line)) : [],
+  };
+}
+
+const checkHtml = (attrs, checked, title, note = '') => `<li><label class="tick"><input type="checkbox" ${attrs}${checked ? ' checked' : ''}><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></label></li>`;
+const segments = (values) => values.map((on) => `<i${on ? ' class="on"' : ''}></i>`).join('');
+const nothing = (text) => `<section class="card nothing"><img src="/assignments.svg" alt="" width="160" height="120"><div><p>${text}</p></div></section>`;
+
+function todoHtml() {
+  const todos = course.todos ?? [];
+  setHead('To do', todos[0]?.name ?? today());
+  if (!todos.length) return nothing('Nothing to do yet.');
+  const done = ticks(todoKey(course.id));
+  const first = todoItems(todos[0]).items;
+  const left = first.filter((item) => !done.has(item.key)).length;
+  const lists = todos.map((todo, i) => {
+    const { items, notes } = todoItems(todo);
+    const files = todo.description ? todo.files.filter((f) => !/^things to do\b/i.test(f.name)) : todo.files;
+    return `<h2 class="label">${i ? esc(todo.name) : 'Your list'}</h2>
+      ${notes.map((line) => `<p class="note">${esc(line)}</p>`).join('')}
+      <ul class="list">${items.map((item) => checkHtml(`data-todo="${esc(item.key)}"`, done.has(item.key), item.text)).join('')}
+      ${files.map((f) => `<li><a class="item" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
+  }).join('');
+  return `<section class="panel" data-todos>
+      <div class="line"><span>This list</span><b class="tag blue">${left ? `${left} left` : 'All done'}</b></div>
+      <div class="bars" aria-hidden="true">${segments(first.map((item) => done.has(item.key)))}</div>
+    </section>${lists}`;
+}
+
+// Time to the deadline as "2d 04h" or "2h 05m".
+function timeLeft(due) {
+  const left = Math.max(0, Math.floor((Date.parse(due) - Date.now()) / 60_000));
+  return left >= 1440 ? `${Math.floor(left / 1440)}d ${pad(Math.floor(left / 60) % 24)}h` : `${Math.floor(left / 60)}h ${pad(left % 60)}m`;
+}
+
+// A row of ticks that fills as the time between being set and being due runs out.
+function countdownHtml(due, given) {
+  const end = Date.parse(due);
+  const start = Date.parse(given) || end - 3 * 86_400_000;
+  const over = end <= Date.now();
+  const used = Math.min(1, Math.max(0, (Date.now() - start) / Math.max(1, end - start)));
+  const marks = Array.from({ length: 36 }, (_, i) => `<i class="${i < Math.round(used * 36) ? 'on' : ''}${i % 6 ? '' : ' tall'}"></i>`).join('');
+  return `${pixel(timeLeft(due))}<div class="ruler" aria-hidden="true">${marks}</div>
+    <div class="ends"><span>${given ? `Given ${shortDate(given)}` : ''}</span><span>${over ? 'Deadline passed' : `Due ${stamp(due)}`}</span></div>`;
+}
+setInterval(() => main.querySelectorAll('[data-due]').forEach((el) => (el.innerHTML = countdownHtml(el.dataset.due, el.dataset.given))), 15_000);
+
+function handInHtml({ id }, ready, sent) {
+  const form = `<form class="handin" data-handin="${esc(id)}" novalidate hidden>
+      <label for="url-${esc(id)}">Link to your work</label>
+      <input id="url-${esc(id)}" type="url" inputmode="url" autocomplete="off" placeholder="https://www.figma.com/…" aria-describedby="err-${esc(id)}">
+      <p class="err" id="err-${esc(id)}" role="alert"></p>
+      <button class="btn primary wide">${SEND}Send to Akshay</button></form>`;
+  if (!sent) return `<button class="btn wide${ready ? ' primary' : ''}" type="button" data-open="${esc(id)}">${SEND}Submit work</button>${form}`;
+  return `<div class="sent"><p><strong>Sent to Akshay</strong> ${esc(stamp(sent.at))}</p><a href="${esc(sent.url)}" target="_blank" rel="noopener">${esc(sent.url)}${NEW_TAB}</a></div>
+    <button class="btn wide" type="button" data-open="${esc(id)}">Send a new link</button>${form}`;
+}
+
+function assignmentHtml(task) {
+  const { id, number = 1, name, due, given, steps = [], notes = [], files } = task;
+  const brief = files.find((f) => /pdf|document/.test(f.mime)) ?? files[0];
+  const others = files.filter((f) => f !== brief);
+  const ticked = stepSet(course.id);
+  const has = (s) => ticked.has(`${id}/${s.title}`);
+  const count = steps.filter(has).length;
+  const sent = store.get(subKey(course.id), {})[id];
+  const clock = !due || sent ? '' : `<section class="panel">
+      <div class="line"><span>Time left on ${pad(number)}</span>${Date.parse(due) - Date.now() < SOON ? `<b class="tag">${Date.parse(due) > Date.now() ? 'Due soon' : 'Overdue'}</b>` : ''}</div>
+      <div data-due="${esc(due)}" data-given="${esc(given ?? '')}">${countdownHtml(due, given)}</div></section>`;
+  return `${clock}<div data-task="${esc(id)}">
+    <div class="title"><h2>${esc(name)}</h2>${brief ? `<a class="btn small" ${openAttrs(brief)}>Brief${NEW_TAB}</a>` : ''}</div>
+    ${notes.map((line) => `<p class="note">${esc(line)}</p>`).join('')}
+    ${steps.length ? `<div class="progress"><div class="bars thin" aria-hidden="true">${segments(steps.map(has))}</div><span>${count} of ${steps.length} done</span></div>
+    <ul class="list">${steps.map((s) => checkHtml(`data-step="${esc(`${id}/${s.title}`)}"`, has(s), s.title, s.note)).join('')}</ul>` : ''}
+    ${others.map((f) => `<a class="item" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}
+    ${handInHtml(task, steps.length > 0 && count === steps.length, sent)}
+  </div>`;
+}
+
+const STATUS = { done: 'Submitted', late: 'Overdue', soon: 'Due soon', open: 'Open' };
+const SOON = 48 * 60 * 60_000;
+
+function statusOf({ id, due }) {
+  if (store.get(subKey(course.id), {})[id]) return 'done';
+  const left = due ? Date.parse(due) - Date.now() : Infinity;
+  return left <= 0 ? 'late' : left < SOON ? 'soon' : 'open';
+}
+
+let pickedTask; // The assignment chosen in the row of numbers.
+
+// Without a choice: the next one due that is not sent yet, else the newest unsent, else the newest.
+function defaultTask(list) {
+  const unsent = list.filter((t) => statusOf(t) !== 'done');
+  const next = unsent.filter((t) => t.due && Date.parse(t.due) > Date.now()).sort((a, b) => Date.parse(a.due) - Date.parse(b.due))[0];
+  return next ?? unsent.at(-1) ?? list.at(-1);
+}
+
+const MIN_STEPS = 4;
+
+// Numbers with no assignment yet are dashed; tapping one only says so.
+const lockedHtml = (number) => `<button type="button" class="chip none" data-locked="${pad(number)}" aria-disabled="true">${pad(number)}<span class="sr">, not assigned</span></button>`;
+
+function stepperHtml(list, selected) {
+  const last = list.at(-1)?.number ?? 0;
+  const locked = Array.from({ length: Math.max(0, MIN_STEPS - list.length) }, (_, i) => lockedHtml(last + i + 1)).join('');
+  return `<nav class="chips stepper" aria-label="Choose an assignment">${list.map((task) => `<button type="button" class="chip" data-pick="${esc(task.id)}" aria-pressed="${task === selected}" title="${esc(task.name)}">
+      ${pad(task.number)} ${STATUS[statusOf(task)]}<span class="sr">: ${esc(task.name)}</span></button>`).join('')}${locked}</nav>`;
+}
+
+function assignmentsHtml() {
+  setHead('Assignments', today());
+  // Numbered left to right in the order they were given.
+  const list = [...(course.assignments ?? [])].sort((a, b) => a.number - b.number);
+  if (!list.length) return stepperHtml(list) + nothing('Nothing assigned by Akshay yet.');
+  const selected = list.find((t) => t.id === pickedTask) ?? defaultTask(list);
+  pickedTask = selected.id;
+  return stepperHtml(list, selected) + assignmentHtml(selected);
+}
+
+// A long row scrolls sideways; keep the chosen number in view.
+function showPicked() {
+  const row = main.querySelector('.stepper');
+  const chip = row?.querySelector('[aria-pressed="true"]');
+  if (chip) row.scrollLeft = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+}
+
+async function handIn(form) {
+  const id = form.dataset.handin;
+  const input = form.querySelector('input');
+  const error = form.querySelector('.err');
+  const url = input.value.trim();
+  const fail = (text) => { input.setAttribute('aria-invalid', 'true'); error.textContent = text; };
+  if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return fail('Paste the full link, starting with https://');
+  if (course.id === SAMPLE) return toast('This is a sample. Nothing is sent.');
+  input.removeAttribute('aria-invalid');
+  error.textContent = '';
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ folder: course.id, id, url }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+    store.set(subKey(course.id), { ...store.get(subKey(course.id), {}), [id]: { url, at: new Date().toISOString() } });
+    toast('Sent to Akshay.');
+    renderHome('assignments');
+  } catch {
+    button.disabled = false;
+    fail('That did not send. Try again, or share the link with Akshay directly.');
+  }
+}
+
+let shownTrack; // Sessions keeps the course you were last reading.
+let filter = 'all';
+const PAGES = { todo: 'To do', assignments: 'Assignments', sessions: 'Sessions' };
+
+// Home is the dashboard; the other three tabs are pages of their own.
+function renderHome(page, trackId) {
+  const track = course.tracks.find((t) => t.id === (trackId ?? shownTrack)) ?? course.tracks[0];
+  shownTrack = track?.id;
+  document.title = PAGES[page] ? `${PAGES[page]} | Daybook` : 'Daybook';
+  if (page === 'todo') main.innerHTML = todoHtml();
+  else if (page === 'assignments') {
+    main.innerHTML = assignmentsHtml();
+    showPicked();
+  } else if (page === 'sessions') main.innerHTML = sessionsHtml(track);
+  else main.innerHTML = homeHtml(track);
+  $('tabs').hidden = false;
+  $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+}
+
+const NONE = '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>';
+
+// Every session that has a date in its folder name.
+const datedDays = () => course.tracks
+  .flatMap((track) => track.days.map((day) => ({ track, day, time: parseDate(day.date) })))
+  .filter(({ time }) => time !== null);
+
+// This month as dots: blue for a session day, pale when only one of notes or deck is up.
+function monthHtml() {
+  const now = new Date();
+  const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const held = datedDays().filter(({ day }) => day.files.length);
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
+  const week = new Set(held.filter((s) => s.time >= weekStart && s.time < weekStart + 7 * 86_400_000).map((s) => s.time)).size;
+  let total = 0;
+  const dots = Array.from({ length }, (_, i) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), i + 1).getTime();
+    const files = held.filter((s) => s.time === date).flatMap((s) => s.day.files);
+    if (files.length) total += 1;
+    const state = !files.length ? (i + 1 > now.getDate() ? 'ahead' : '') : files.some((f) => f.kind === 'notes') && files.some((f) => f.kind === 'slides') ? 'full' : 'half';
+    return `<i class="${state}${i + 1 === now.getDate() ? ' now' : ''}"></i>`;
+  }).join('');
+  const month = now.toLocaleDateString('en-GB', { month: 'long' });
+  return `<section class="panel">
+    <div class="line"><span>Sessions in ${month}</span><small>${week} this week</small></div>
+    <div class="dots" role="img" aria-label="${total} session days in ${month}">${dots}</div>
+    <div class="ends"><span>1 ${month.slice(0, 3)}</span><span>${length} ${month.slice(0, 3)}</span></div></section>`;
+}
+
+const row = (badge, title, note, attrs, urgent = false) => `<li><a class="item" ${attrs}><em>${esc(badge)}</em><span><b>${esc(title)}</b><small${urgent ? ' class="urgent"' : ''}>${esc(note)}</small></span>${OUT}</a></li>`;
+
+function upNextHtml() {
+  const rows = comingUp().map(({ start, end, meet, course: name }) => {
+    const [day, time] = when(start, end).split(', ');
+    const clock = new Date(start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return row(clock, name, `${time ? day : 'Happening now'}${meet ? ' · Google Meet' : ''}`, meet ? `href="${esc(meet)}" target="_blank" rel="noopener"` : 'href="#sessions"');
+  });
+  const open = (course.assignments ?? []).filter((t) => statusOf(t) !== 'done');
+  if (open.length) {
+    const task = defaultTask(open);
+    rows.push(row(pad(task.number), task.name, task.due ? `Due ${stamp(task.due)}` : 'Open', 'href="#assignments"', statusOf(task) !== 'open'));
+  }
+  const todo = course.todos?.[0];
+  if (todo) {
+    const done = ticks(todoKey(course.id));
+    const left = todoItems(todo).items.filter((item) => !done.has(item.key)).length;
+    if (left) rows.push(row(String(left), todo.name, `${left} to do`, 'href="#todo"'));
+  }
+  return rows.length ? `<h2 class="label">Up next</h2><ul class="list">${rows.join('')}</ul>` : '';
+}
+
+function homeHtml(track) {
+  setHead('Today', today());
+  return track ? monthHtml() + latestHtml(track) + upNextHtml() : NONE + upNextHtml();
+}
+
+function progressHtml(track) {
+  const { days } = describe(track);
+  const done = doneSet(course.id);
+  const count = track.days.filter((day) => done.has(`${track.id}/${day.key}`)).length;
+  const blocks = Array.from({ length: days }, (_, i) => {
+    const day = track.days.find((d) => i + 1 >= d.n && i + 1 <= (d.to ?? d.n));
+    const state = day && done.has(`${track.id}/${day.key}`) ? 'on' : day?.files.length ? 'held' : '';
+    return `<i class="${state}"></i>`;
+  }).join('');
+  const switcher = course.tracks.length < 2 ? '' : `<nav class="switch" aria-label="Courses">${course.tracks.map((t) => `<a href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>${esc(describe(t).title.replace(/ mentorship$/i, ''))}</a>`).join('')}</nav>`;
+  return `<div class="line"><span>Progress</span>${switcher}</div>${pixel(`${count}/${days}`, 7)}
+    <p class="sub">${count} of ${days} days completed</p><div class="blocks" aria-hidden="true">${blocks}</div>`;
+}
+
+const FILTERS = { all: 'All', slides: 'Slides', notes: 'Notes', todo: 'To catch up' };
+
+function sessionsHtml(track) {
+  setHead('Sessions', track ? describe(track).title : today());
+  const extras = !course.extras.length ? '' : `<h2 class="label">More resources</h2>
+    <ul class="list">${course.extras.map((f) => `<li><a class="item" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
+  if (!track) return NONE + extras;
+  const done = doneSet(course.id);
+  const days = track.days.filter((day) => filter === 'all' || (filter === 'todo' ? day.files.length && !done.has(`${track.id}/${day.key}`) : day.files.some((f) => f.kind === filter))).reverse();
+  return `<section class="panel" id="progress">${progressHtml(track)}</section>
+    <div class="chips" role="group" aria-label="Show">${Object.entries(FILTERS).map(([key, name]) => `<button type="button" class="chip" data-filter="${key}" aria-pressed="${key === filter}">${name}</button>`).join('')}</div>
+    <ol class="list sessions">${days.map((day) => sessionHtml(track, day, done)).join('') || '<li class="next">Nothing here.</li>'}</ol>${extras}`;
+}
+
+function dayLabel(day) {
+  return `Day ${pad(day.n)}${day.to ? `-${pad(day.to)}` : ''}`;
+}
+
+const dayTitle = (day) => day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`);
+
+// Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
+function sortFiles(day) {
+  const first = (kind) => {
+    const files = day.files.filter((f) => f.kind === kind);
+    return files.find((f) => !f.group && /\bday\b/i.test(f.name)) ?? files.find((f) => !f.group) ?? files[0];
+  };
+  const notes = first('notes');
+  const slides = first('slides');
+  return { notes, slides, others: day.files.filter((f) => f !== notes && f !== slides) };
+}
+
+const action = (file, text, label, style = '') => (file
+  ? `<a class="btn ${style}" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>`
+  : `<span class="btn soon">${text} coming soon</span>`);
+
+// "25th Dec" or "Dec 25" as a timestamp. Folders rarely say the year, so take the one closest to today.
+export function parseDate(text, now = Date.now()) {
+  const day = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/i)?.[1];
+  const month = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(text.match(/[a-z]{3,}/i)?.[0].slice(0, 3).toLowerCase() ?? '?');
+  if (!day || month < 0 || month % 3) return null;
+  const year = new Date(now).getFullYear();
+  return [year - 1, year, year + 1]
+    .map((y) => new Date(y, month / 3, Number(day)).getTime())
+    .sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+}
+
+// Every session on the newest date that has files, across all courses. Days prepared ahead do not count yet.
+function findLatest(fallback) {
+  const dated = datedDays().filter(({ day, time }) => day.files.length && time <= Date.now());
+  if (dated.length) {
+    const newest = Math.max(...dated.map((s) => s.time));
+    return dated.filter((s) => s.time === newest);
+  }
+  const day = fallback?.days.findLast((d) => d.files.length);
+  return day ? [{ track: fallback, day }] : [];
+}
+
+function latestHtml(selected) {
+  return findLatest(selected).map(({ track, day }, i) => {
+    const label = dayLabel(day);
+    const { notes, slides } = sortFiles(day);
+    const id = `latest-title-${i}`;
+    return `<section class="card latest" aria-labelledby="${id}">
+    <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
+    <h2 id="${id}">${esc(dayTitle(day))}</h2>
+    <div class="row">${action(slides, 'Open slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
+  </section>`;
+  }).join('');
+}
+
+function sessionHtml(track, day, done) {
+  const key = `${track.id}/${day.key}`;
+  const label = dayLabel(day);
+  const { notes, slides, others } = sortFiles(day);
+  const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
+  const chip = (file, text) => (file ? `<a class="btn small" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
+
+  return `<li class="session" id="day-${day.key}">
+    <em aria-hidden="true">${pad(day.n)}</em>
+    <div><h3><span class="sr">${label}: </span>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
+      <div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}${others.map((f) => `<a class="btn small" ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+    <label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>
+  </li>`;
+}
+
+// Search across sessions, assignments and things to do.
+function searchHtml(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || !course) return '';
+  const match = (...parts) => words.every((word) => parts.join(' ').toLowerCase().includes(word));
+  const rows = [
+    ...course.tracks.flatMap((t) => t.days.filter((d) => match(dayTitle(d), dayLabel(d), d.description, d.date, ...d.files.map((f) => f.name)))
+      .map((d) => row(pad(d.n), dayTitle(d), describe(t).title, `href="${link(course.id, t.id)}" data-found`))),
+    ...(course.assignments ?? []).filter((a) => match('assignment', a.name, ...(a.steps ?? []).map((s) => s.title)))
+      .map((a) => row(pad(a.number), a.name, 'Assignment', `href="#assignments" data-found="${esc(a.id)}"`)),
+    ...(course.todos ?? []).flatMap((todo) => todoItems(todo).items.filter((item) => match(item.text))
+      .map((item) => row('✓', item.text, todo.name, 'href="#todo" data-found'))),
+  ];
+  return rows.join('') || '<li class="next">Nothing found.</li>';
+}
+
+const PROBLEMS = {
+  bad_link: ['That link does not look right', 'Copy the link of a Google Drive folder and paste it again.'],
+  not_folder: ['That link opens a file, not a folder', 'Paste the link of the folder that holds your Day 1, Day 2 folders.'],
+  not_shared: ['This folder is not shared with the site', 'Check the folder’s sharing in Google Drive, then try again.'],
+  busy: ['Google Drive is busy', 'Wait a minute, then try again.'],
+  config: ['The site is not connected to Google Drive yet', 'Add the Google key described in the README, then try again.'],
+  unknown: ['The sessions could not be loaded', 'Check your connection, then try again.'],
+};
+
+function renderProblem(code, detail = '') {
+  const [title, help] = code === 'broken' ? ['Daybook could not show this page', `Send Akshay a screenshot of this: ${esc(detail)}`] : PROBLEMS[code] ?? PROBLEMS.unknown;
+  document.title = `${title} | Daybook`;
+  $('tabs').hidden = true;
+  setHead('Daybook');
+  main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
+    <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
+}
+
+function renderProfile() {
+  document.title = 'Profile | Daybook';
+  $('tabs').hidden = true;
+  $('profile').hidden = true;
+  setHead('Profile', today());
+  main.innerHTML = `<div class="setup profile"><img src="/avatar.svg" alt="" width="110" height="110"><h2>Coming soon.</h2><p>Your profile page is on the way.</p>
+    <div class="row"><a class="btn" href="#">Back to Daybook</a></div></div>`;
+}
+
+function renderSetup() {
+  document.title = 'Daybook';
+  $('tabs').hidden = true;
+  setHead('Daybook', 'A little better, every day.');
+  main.innerHTML = `<div class="setup">
+    <div class="hero"><h1>Open your Daybook</h1><p>Paste the Google Drive folder link for your mentorship. Sessions appear day by day, and the files stay in Drive.</p></div>
+    <form class="card" novalidate><label for="folder">Google Drive folder link</label>
+      <input id="folder" name="folder" type="url" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" aria-describedby="folder-err">
+      <p class="err" id="folder-err" role="alert"></p>
+      <div class="row"><button class="btn primary">Show sessions</button><a class="btn" href="#${SAMPLE}">See a sample</a></div></form>
+    <ul><li><b>Name folders by day</b>“Day 4 (24th Dec) - Personas” gives a day, a date and a title. The folder’s description in Drive becomes the line below.</li>
+      <li><b>Add notes and slide decks</b>New files show up here within a minute.</li>
+      <li><b>Hide something from the list</b>Start its name with 🔒. Its sharing in Drive stays the same.</li></ul></div>`;
+}
+
+export function folderId(text) {
+  const value = text.trim();
+  return value.match(/\/folders\/([\w-]{10,})/)?.[1] ?? value.match(/[?&]id=([\w-]{10,})/)?.[1] ?? value.match(/^[\w-]{20,}$/)?.[0] ?? '';
+}
+
+let course = null;
+let fetchedAt = 0;
+
+const savedKey = (id) => `course2:${id}`;
+const forget = (id) => { try { localStorage.removeItem(savedKey(id)); } catch { /* private mode */ } };
+
+async function load(id) {
+  if (id === SAMPLE) return (await import('../sample.js')).default;
+  const res = await fetch(`/api/course?folder=${encodeURIComponent(id)}`);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw body.error ?? 'unknown';
+  store.set(savedKey(id), body);
+  store.set('last', id);
+  return body;
+}
+
+function paint(page, trackId) {
+  $('brand').href = link(course.id);
+  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
+  renderHome(page, trackId);
+  $('profile').hidden = false;
+  $('find').hidden = false;
+  markJoin();
+}
+
+async function route({ force = false } = {}) {
+  let [folder, trackId] = readHash();
+  // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
+  const page = PAGES[folder] ? folder : trackId ? 'sessions' : '';
+  if (PAGES[folder]) folder = '';
+  if (folder === 'profile') {
+    hideSplash();
+    markJoin();
+    return renderProfile();
+  }
+  const id = asFolder(folder) || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
+  if (id === 'setup') {
+    course = null;
+    $('brand').href = '#setup';
+    $('foot').textContent = '';
+    hideSplash();
+    markJoin();
+    $('profile').hidden = true;
+    $('find').hidden = true;
+    return renderSetup();
+  }
+  // Installing from here should open this course (see api/manifest.js).
+  const manifest = id === SAMPLE || id === 'setup' ? '/api/manifest' : `/api/manifest?folder=${encodeURIComponent(id)}`;
+  if ($('manifest').getAttribute('href') !== manifest) $('manifest').setAttribute('href', manifest);
+  if (course?.id !== id) {
+    course = id === SAMPLE ? null : store.get(savedKey(id), null);
+    fetchedAt = 0;
+  }
+  // If a page cannot be drawn, say why instead of leaving it blank.
+  let fault = '';
+  const draw = (...args) => {
+    try { paint(...args); } catch (error) { console.error(error); fault = String(error?.message ?? error); throw error; }
+  };
+  if (course) {
+    try {
+      draw(page, trackId);
+      hideSplash();
+    } catch {
+      // Most likely a bad saved copy: drop it and fetch again.
+      forget(id);
+      course = null;
+      fetchedAt = 0;
+      fault = '';
+    }
+  }
+  if (!course) {
+    main.innerHTML = '';
+    $('tabs').hidden = true;
+    $('profile').hidden = true;
+    markJoin();
+    showSplash();
+  }
+  if (!force && Date.now() - fetchedAt < 60_000) return;
+
+  // Show the saved copy first, then redraw only if Drive has changed.
+  fetchedAt = Date.now();
+  const before = JSON.stringify(course);
+  try {
+    const fresh = await load(id);
+    await splashSeen();
+    const [first, nowTrack] = readHash();
+    const nowFolder = PAGES[first] ? '' : asFolder(first);
+    if ((nowFolder || id) !== id) return;
+    course = fresh;
+    if (JSON.stringify(fresh) !== before) draw(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
+    hideSplash();
+  } catch (error) {
+    await splashSeen();
+    const [now] = readHash();
+    if ((PAGES[now] ? id : asFolder(now) || id) !== id) return;
+    fetchedAt = 0;
+    // A folder that is no longer shared must not keep showing from the saved copy.
+    if (!course || fault || error === 'not_shared') {
+      course = null;
+      forget(id);
+      markJoin();
+      $('profile').hidden = true;
+      renderProblem(fault ? 'broken' : typeof error === 'string' ? error : 'unknown', fault);
+      hideSplash();
+    }
+  }
+}
+
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('toast').textContent = ''), 3000);
+}
+
+document.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (event.target.dataset.handin) return handIn(event.target);
+  const input = $('folder');
+  const id = folderId(input.value);
+  input.setAttribute('aria-invalid', String(!id));
+  $('folder-err').textContent = id ? '' : /\/(file|document|presentation|spreadsheets)\//.test(input.value) ? 'That is a file link. Paste the link of the folder instead.' : 'Paste a Google Drive folder link, such as https://drive.google.com/drive/folders/…';
+  if (id) location.hash = link(id);
+  else input.focus();
+});
+
+function toggle(key, value, on) {
+  const set = ticks(key);
+  if (on) set.add(value); else set.delete(value);
+  store.set(key, [...set]);
+}
+
+// A step was ticked: redraw its bar and count, and offer Submit once all are done.
+function tick(box) {
+  toggle(`steps:${course.id}`, box.dataset.step, box.checked);
+  const card = box.closest('[data-task]');
+  const boxes = [...card.querySelectorAll('[data-step]')];
+  const count = boxes.filter((b) => b.checked).length;
+  card.querySelector('.progress span').textContent = `${count} of ${boxes.length} done`;
+  card.querySelector('.bars').innerHTML = segments(boxes.map((b) => b.checked));
+  if (!card.querySelector('.sent')) card.querySelector('[data-open]').classList.toggle('primary', count === boxes.length);
+}
+
+document.addEventListener('change', ({ target }) => {
+  if (target.dataset.step) return tick(target);
+  if (target.dataset.todo) {
+    toggle(todoKey(course.id), target.dataset.todo, target.checked);
+    const boxes = [...main.querySelector('.list').querySelectorAll('[data-todo]')];
+    const left = boxes.filter((b) => !b.checked).length;
+    const panel = main.querySelector('[data-todos]');
+    panel.querySelector('.tag').textContent = left ? `${left} left` : 'All done';
+    panel.querySelector('.bars').innerHTML = segments(boxes.map((b) => b.checked));
+    return;
+  }
+  if (!target.dataset.done) return;
+  toggle(doneKey(course.id), target.dataset.done, target.checked);
+  $('progress').innerHTML = progressHtml(course.tracks.find((t) => t.id === shownTrack));
+});
+
+$('find').addEventListener('click', () => {
+  $('results').innerHTML = searchHtml($('query').value);
+  $('search').showModal();
+  $('query').select();
+});
+$('query').addEventListener('input', () => ($('results').innerHTML = searchHtml($('query').value)));
+$('search').addEventListener('click', ({ target }) => {
+  const found = target.closest('[data-found]');
+  if (found?.dataset.found) pickedTask = found.dataset.found;
+  if (found || target.closest('[data-close]')) $('search').close();
+  // The same page would not redraw on its own.
+  if (found && found.getAttribute('href') === location.hash) route();
+});
+
+document.addEventListener('click', (event) => {
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter]');
+  if (!hit) return;
+  event.preventDefault();
+  if (hit.dataset.locked) {
+    toast(`Assignment ${hit.dataset.locked} is not assigned yet.`);
+  } else if (hit.dataset.pick) {
+    pickedTask = hit.dataset.pick;
+    renderHome('assignments');
+    main.querySelector('.stepper [aria-pressed="true"]').focus({ preventScroll: true });
+  } else if (hit.dataset.open) {
+    const form = hit.parentElement.querySelector('form');
+    form.hidden = false;
+    hit.hidden = true;
+    form.querySelector('input').focus();
+  } else if (hit.dataset.filter) {
+    filter = hit.dataset.filter;
+    renderHome('sessions');
+    main.querySelector(`[data-filter="${filter}"]`).focus({ preventScroll: true });
+  } else if ('retry' in hit.dataset) route({ force: true });
+  else if ('skip' in hit.dataset) main.focus();
+  else toast('This is a sample. With your folder, the file opens from Google Drive.');
+});
+
+window.addEventListener('hashchange', (event) => {
+  // Switching course keeps your place; moving to another page starts at the top.
+  const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : b ? 'sessions' : a; };
+  route();
+  if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
+});
+
+// A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
+if (['tabs', 'join', 'join-for', 'profile', 'subtitle', 'find', 'search'].every($)) route();
+else if (!sessionStorage.getItem('healed2')) {
+  sessionStorage.setItem('healed2', '1');
+  Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
+}
+
+navigator.serviceWorker?.register('/sw.js').catch(() => { /* the site works without it */ });

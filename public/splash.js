@@ -77,7 +77,7 @@ export function showSplash() {
   screen = document.createElement('div');
   screen.className = 'splash';
   screen.innerHTML = `<p class="sr" role="status">Loading sessions</p><div class="splash-art" aria-hidden="true">${SCENE}
-    <div class="brand"><img src="logo.svg" alt="" width="40" height="30">Daybook</div><p>${LINES[0]}</p></div>`;
+    <div class="brand"><img src="/logo.svg" alt="" width="40" height="30">Daybook</div><p>${LINES[0]}</p></div>`;
   document.body.append(screen);
   page.inert = true;
   shownAt = Date.now();
