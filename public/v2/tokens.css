@@ -41,11 +41,12 @@
 }
 
 [data-theme="dark"] {
-  --db-canvas: #08132F;
-  --db-surface: #0F1D4D;
-  --db-surface-muted: #172957;
-  --db-border: #263B6B;
-  --db-navy: #F8FAFF;
-  --db-slate: #B7C4DA;
-  --db-mist: #1C376E;
+  --db-canvas: #0E0F12;
+  --db-surface: #15161B;
+  --db-surface-muted: #1C1E24;
+  --db-border: #2A2D35;
+  --db-text: #F2F3F5;
+  --db-navy: #2A2C34; /* toasts */
+  --db-slate: #A0A5B1;
+  --db-danger: #F87171;
 }

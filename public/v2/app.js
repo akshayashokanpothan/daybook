@@ -825,6 +825,16 @@ function renderProblem(code, detail = '') {
     <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
 }
 
+const themePick = () => { try { return localStorage.getItem('theme') || 'light'; } catch { return 'light'; } };
+const appearanceHtml = () => `<div class="appearance"><span>Appearance</span><div class="switch" role="group" aria-label="Appearance">${['light', 'dark', 'auto']
+  .map((id) => `<button type="button" data-look="${id}" aria-pressed="${themePick() === id}">${id[0].toUpperCase()}${id.slice(1)}</button>`).join('')}</div></div>`;
+
+function setLook(button) {
+  try { localStorage.setItem('theme', button.dataset.look); } catch { /* private mode */ }
+  window.applyTheme?.();
+  button.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === button));
+}
+
 function renderProfile() {
   document.title = 'Profile | Daybook';
   $('tabs').hidden = true;
@@ -833,6 +843,7 @@ function renderProfile() {
   main.innerHTML = me ? `<div class="profile">${face(me)}<h2>${esc(me.name)}</h2><p>${esc(me.email)}</p>
       <ul class="list"><li class="item"><span><b>Role</b><small>${mentor() ? 'Mentor' : 'Mentee'}</small></span></li></ul>
       ${notifyHtml({ always: true })}
+      ${appearanceHtml()}
       <button class="btn wide" type="button" data-signout>Sign out</button></div>`
     : `<div class="profile">${face()}<h2>Preview.</h2><p>Sign-in is not switched on yet.</p><a class="btn wide" href="#">Back to Daybook</a></div>`;
 }
@@ -1063,10 +1074,11 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-signout], [data-notify]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
+  else if (hit.dataset.look) setLook(hit);
   else if (hit.dataset.name) openName(hit.dataset.name);
   else if ('ask' in hit.dataset) propose(hit);
   else if ('change' in hit.dataset) hit.closest('[data-request]').querySelector('.other').hidden = false;
