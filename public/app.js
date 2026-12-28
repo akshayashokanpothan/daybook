@@ -8,7 +8,9 @@ const $ = (id) => document.getElementById(id);
 const main = $('main');
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const link = (...parts) => `#${parts.map(encodeURIComponent).join('/')}`;
-const readHash = () => location.hash.slice(1).split('/').map(decodeURIComponent);
+const readHash = () => location.hash.slice(1).split('/').map((part) => { try { return decodeURIComponent(part); } catch { return ''; } });
+// Anything after # that cannot be a folder is ignored, so a stray address still opens the course.
+const asFolder = (part) => (part === SAMPLE || part === 'setup' || /^[\w-]{10,100}$/.test(part) ? part : '');
 const store = {
   get: (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
   set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
@@ -424,7 +426,7 @@ async function route({ force = false } = {}) {
     markJoin();
     return renderProfile();
   }
-  const id = folder || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
+  const id = asFolder(folder) || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
   if (id === 'setup') {
     course = null;
     $('brand').href = '#setup';
@@ -460,7 +462,7 @@ async function route({ force = false } = {}) {
     const fresh = await load(id);
     await splashSeen();
     const [first, nowTrack] = readHash();
-    const nowFolder = PAGES[first] ? '' : first;
+    const nowFolder = PAGES[first] ? '' : asFolder(first);
     if ((nowFolder || id) !== id) return;
     course = fresh;
     if (JSON.stringify(fresh) !== before) paint(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
@@ -468,7 +470,7 @@ async function route({ force = false } = {}) {
   } catch (error) {
     await splashSeen();
     const [now] = readHash();
-    if ((PAGES[now] ? id : now || id) !== id) return;
+    if ((PAGES[now] ? id : asFolder(now) || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || error === 'not_shared') {
