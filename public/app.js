@@ -4,6 +4,26 @@ import { showSplash, splashSeen, hideSplash } from './splash.js';
 
 const SAMPLE = 'sample';
 
+// Once someone has signed in to the new Daybook, this address takes them straight there.
+if (localStorage.getItem('v2')) location.replace(`/v2/${location.hash}`);
+
+// Until then, offer the switch. Nothing shows when sign-in is off or the phone is offline.
+async function offerNew() {
+  if (localStorage.getItem('v2') || sessionStorage.getItem('later')) return;
+  const state = await fetch('/api/auth').then((res) => res.json()).catch(() => ({}));
+  if (!state.clientId) return;
+  const box = document.createElement('dialog');
+  box.className = 'switch';
+  box.setAttribute('aria-labelledby', 'switch-title');
+  box.innerHTML = `<p class="kick">New</p><h2 id="switch-title">Daybook has a new look</h2>
+    <p>Sign in with Google to keep your progress on any device and see Akshay's feedback.</p>
+    <a class="btn primary" href="/v2/">Switch to the new Daybook</a><button class="btn" type="button">Not now</button>`;
+  box.querySelector('button').addEventListener('click', () => box.close());
+  box.addEventListener('close', () => { sessionStorage.setItem('later', '1'); box.remove(); });
+  document.body.append(box);
+  box.showModal();
+}
+
 const $ = (id) => document.getElementById(id);
 const main = $('main');
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -582,4 +602,5 @@ else if (!sessionStorage.getItem('healed')) {
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 
+offerNew();
 navigator.serviceWorker?.register('/sw.js').catch(() => { /* the site works without it */ });
