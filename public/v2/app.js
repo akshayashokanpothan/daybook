@@ -402,8 +402,8 @@ function menteeHtml() {
   const sessions = course.tracks.map((track) => `<section class="panel">${progressHtml(track, describe(track).title)}</section>
     <ol class="list sessions">${track.days.filter((day) => day.files.length).reverse().map((day) => {
     const { notes, slides } = sortFiles(day);
-    const chip = (file, text) => (file ? `<a class="btn small" ${openAttrs(file)}>${text}${NEW_TAB}</a>` : '');
-    return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
+    const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}${NEW_TAB}</a>` : '');
+    return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
   }).join('')}</ol>`).join('');
   return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
     ${assignments ? `<h2 class="label">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
@@ -582,6 +582,13 @@ function dayLabel(day) {
 
 const dayTitle = (day) => day.title || (day.date ? `Session on ${day.date}` : `Session ${day.n}`);
 
+// What a file is shows before its name is read: slides first, then notes, then everything else.
+const fileIcon = (paths) => `<svg class="kind" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const SLIDES_ICON = fileIcon('<rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4M8 20h8" />');
+const NOTES_ICON = fileIcon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M8 13h8M8 17h6" />');
+const PLAY_ICON = fileIcon('<polygon points="7 4 20 12 7 20" />');
+const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
+
 // Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
 function sortFiles(day) {
   const first = (kind) => {
@@ -593,8 +600,8 @@ function sortFiles(day) {
   return { notes, slides, others: day.files.filter((f) => f !== notes && f !== slides) };
 }
 
-const action = (file, text, label, style = '') => (file
-  ? `<a class="btn ${style}" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>`
+const action = (file, text, label, kind) => (file
+  ? `<a class="btn k-${kind}" ${openAttrs(file)}>${kind === 'slides' ? SLIDES_ICON : NOTES_ICON}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>`
   : `<span class="btn soon">${text} coming soon</span>`);
 
 // "25th Dec" or "Dec 25" as a timestamp. Folders rarely say the year, so take the one closest to today.
@@ -627,7 +634,7 @@ function latestHtml(selected) {
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${action(slides, 'Open slide deck', label, 'primary')}${action(notes, 'Notes', label)}</div>
+    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}</div>
   </section>`;
   }).join('');
 }
@@ -637,12 +644,12 @@ function sessionHtml(track, day, done) {
   const label = dayLabel(day);
   const { notes, slides, others } = sortFiles(day);
   const detail = [day.title && day.date, day.description].filter(Boolean).map(esc).join(' · ');
-  const chip = (file, text) => (file ? `<a class="btn small" ${openAttrs(file)}>${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
+  const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
 
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
-      <div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}${others.map((f) => `<a class="btn small file" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }

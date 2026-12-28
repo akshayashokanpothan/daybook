@@ -328,6 +328,15 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .chat-call { flex: 1 0 100%; margin: 0; padding: 6px 6px 6px 16px; border: 0; border-radius: var(--db-radius-pill); background: #111318; color: #fff; }
 .chat-call[hidden] { display: none; }
 
+/* Files by weight: slides solid blue, notes light blue, the rest grey */
+.btn.k-slides { border-color: transparent; background: #2563EB; color: #fff; }
+.btn.k-notes { border-color: transparent; background: #DBEAFE; color: #1D4ED8; }
+.btn.k-rest { border-color: transparent; background: #F5F5F6; color: #3F4350; font-weight: 500; }
+.btn.k-slides:hover { border-color: #1D4ED8; }
+.btn.k-notes:hover, .btn.k-rest:hover { border-color: currentColor; }
+.btn .kind { flex: none; width: 15px; height: 15px; }
+.btn.file .kind + span { flex: 1; }
+
 /* Reactions */
 .bubble { position: relative; }
 .bubble p { cursor: pointer; }
