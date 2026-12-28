@@ -266,6 +266,7 @@ function renderHome(page, trackId) {
   } else if (page === 'sessions') main.innerHTML = sessionsHtml(track);
   else main.innerHTML = homeHtml(track);
   showCall();
+  $('new-session').hidden = !(mentor() && page === 'sessions' && canSchedule);
   $('tabs').hidden = false;
   $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page === 'mentee' ? 'mentees' : page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
@@ -314,7 +315,9 @@ function showCall() {
   if (!next) return;
   const [day, time] = when(next.start, next.end).split(', ');
   const clock = new Date(next.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const label = !time ? 'Session now' : `Session ${day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day}`;
+  // "Today's UX Session"; a later day is named after it.
+  const session = `${next.course.match(/\bU[XI]\b/)?.[0] ?? ''} Session`.trim();
+  const label = !time ? `${session} now` : day === 'Today' || day === 'Tomorrow' ? `${day}’s ${session}` : `${session} ${day}`;
   $('call-when').innerHTML = `${esc(label)}${time ? ` <small>· ${clock}</small>` : ''}`;
   $('call-join').href = next.meet;
 }
@@ -472,6 +475,61 @@ async function sendFeedback(button) {
   button.disabled = false;
 }
 
+// Scheduling is offered once the mentor's Apps Script can do it.
+let canSchedule = false;
+
+async function checkScheduling() {
+  try { canSchedule = (await call('/api/session')).ready; } catch { return; }
+  if (canSchedule && readHash()[0] === 'sessions') $('new-session').hidden = false;
+}
+
+const radios = (name, items, checked) => items.map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}"${value === checked ? ' checked' : ''}><span class="chip">${esc(text)}</span></label>`).join('');
+const picked = (name) => $('session').querySelector(`[name="${name}"]:checked`)?.value;
+const defaultTitle = (courseTitle) => `${courseTitle} 1:1`;
+
+function sessionNote() {
+  const name = menteeFor(picked('mentee')).name;
+  $('session-note').textContent = `Adds it to your calendar with a Meet link. ${name} gets an invite.`;
+}
+
+function openSession() {
+  const track = course?.tracks.find((t) => t.id === shownTrack);
+  const chosen = (COURSES.find((c) => track && c.match.test(track.name)) ?? COURSES[0]).title;
+  $('session-mentees').innerHTML = radios('mentee', me.mentees.map((m) => [m.course, m.name]), menteeFor(course?.id).course);
+  $('session-courses').innerHTML = radios('track', COURSES.map((c) => [c.title, c.title.replace(/ mentorship$/i, '')]), chosen);
+  $('session-title').value = defaultTitle(chosen);
+  // Tomorrow, in the mentor's own time zone.
+  const next = new Date(Date.now() + 86_400_000);
+  $('session-date').value = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+  $('session-date').min = new Date().toLocaleDateString('en-CA');
+  $('session-time').value ||= '19:30';
+  $('session-text').value = '';
+  $('session-error').textContent = '';
+  sessionNote();
+  $('session').showModal();
+}
+
+async function schedule(button) {
+  const title = $('session-title').value.trim();
+  const start = new Date(`${$('session-date').value}T${$('session-time').value}`);
+  const fail = (text) => ($('session-error').textContent = text);
+  if (!title) return fail('Give the session a title.');
+  if (!(start > Date.now())) return fail('Pick a date and time that are still ahead.');
+  fail('');
+  button.disabled = true;
+  button.textContent = 'Scheduling…';
+  try {
+    await call('/api/session', { mentee: picked('mentee'), course: picked('track'), title, description: $('session-text').value.trim(), start: start.toISOString(), minutes: Number(picked('length')) });
+    $('session').close();
+    toast('Scheduled. It shows here in a minute or two.');
+    setTimeout(() => route({ force: true }), 70_000);
+  } catch {
+    fail('That did not schedule. Check your calendar before trying again.');
+  }
+  button.disabled = false;
+  button.textContent = 'Schedule and invite';
+}
+
 function renderSignIn() {
   document.title = 'Sign in | Daybook';
   setHead('Daybook', 'A little better, every day.');
@@ -618,6 +676,7 @@ function renderProblem(code, detail = '') {
   const [title, help] = code === 'broken' ? ['Daybook could not show this page', `Send Akshay a screenshot of this: ${esc(detail)}`] : PROBLEMS[code] ?? PROBLEMS.unknown;
   document.title = `${title} | Daybook`;
   $('tabs').hidden = true;
+  $('new-session').hidden = true;
   setHead('Daybook');
   main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
     <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
@@ -686,6 +745,7 @@ const pageFor = (first, second) => {
 };
 
 async function route({ force = false } = {}) {
+  $('new-session').hidden = true;
   if (clientId && !me) return (hideSplash(), renderSignIn());
   let [folder, trackId] = readHash();
   if (me) {
@@ -904,10 +964,18 @@ window.addEventListener('hashchange', (event) => {
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
 $('review-send').addEventListener('click', ({ currentTarget }) => sendFeedback(currentTarget));
 $('review-close').addEventListener('click', () => $('review').close());
+$('new-session').addEventListener('click', openSession);
+$('session-close').addEventListener('click', () => $('session').close());
+$('session-send').addEventListener('click', ({ currentTarget }) => schedule(currentTarget));
+// A title nobody has typed over follows the course.
+$('session').addEventListener('change', ({ target }) => {
+  if (target.name === 'mentee') sessionNote();
+  if (target.name === 'track' && COURSES.some((c) => defaultTitle(c.title) === $('session-title').value)) $('session-title').value = defaultTitle(target.value);
+});
 
 // Draws again once something has arrived, without disturbing a chat or anything being typed.
 function redraw() {
-  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open) return;
+  if (readHash()[0] === 'chat' || document.activeElement?.matches('input:not([type="checkbox"]), textarea') || $('review').open || $('session').open) return;
   route();
 }
 
@@ -939,14 +1007,15 @@ async function start() {
   signedIn(state.user);
   syncPush();
   if (!last) route();
+  if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review'].every($)) start();
-else if (!sessionStorage.getItem('healed2')) {
-  sessionStorage.setItem('healed2', '1');
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session'].every($)) start();
+else if (!sessionStorage.getItem('healed3')) {
+  sessionStorage.setItem('healed3', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 

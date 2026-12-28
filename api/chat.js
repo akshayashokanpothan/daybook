@@ -6,8 +6,8 @@ import { driveClient } from '../lib/drive.js';
 import { send } from '../lib/mail.js';
 import { notify } from '../lib/push.js';
 
-const APP = 'https://daybook.akshayashokanpothan.com/v2/';
-const mentorEmail = () => (process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID || '').toLowerCase();
+export const APP = 'https://daybook.akshayashokanpothan.com/v2/';
+export const mentorEmail = () => (process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID || '').toLowerCase();
 
 async function assignmentsOf(folder) {
   const drive = driveClient();
@@ -22,7 +22,7 @@ export function who(request) {
 
 // The mentee whose chat this is: yourself, or for the mentor the one whose course was asked for.
 export const thread = (user, course) => (user.role === 'mentee' ? { email: user.email, course: user.course } : mentees().find((m) => m.course === course));
-const person = async (email) => (await query('SELECT name, picture FROM people WHERE email = $1', [email]))[0] ?? {};
+export const person = async (email) => (await query('SELECT name, picture FROM people WHERE email = $1', [email]))[0] ?? {};
 
 export async function GET(request, { assignments = assignmentsOf } = {}) {
   const user = who(request);
@@ -96,7 +96,9 @@ export async function deliver(user, chat, about, content, { mail = send, push = 
   // A failed notification must not look like a failed message.
   await push(to, { id: saved.id, title: from, body: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview, url: mine ? '/v2/#chat' : `/v2/#chat/${chat.course}` })
     .catch((error) => console.error('push', error.message));
-  // One email for a run of unread messages, not one each.
-  if (!unread) await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, preview], link: `${APP}#chat` });
+  // With the reminder running (api/remind.js), email waits until a message has gone unread.
+  // Without it, one email for a run of unread messages, not one each.
+  const [reminding] = await query("SELECT 1 AS on FROM heartbeat WHERE name = 'remind' AND at > now() - interval '30 minutes'");
+  if (!unread && !reminding) await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, preview], link: `${APP}#chat` });
   return json(200, { message: { ...saved, mine: true, status: 'sent' } });
 }

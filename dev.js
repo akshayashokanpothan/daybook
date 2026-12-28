@@ -4,6 +4,8 @@ import * as auth from './api/auth.js';
 import * as work from './api/work.js';
 import * as push from './api/push.js';
 import * as upload from './api/upload.js';
+import * as sessions from './api/session.js';
+import * as remind from './api/remind.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -23,7 +25,7 @@ createServer(async (req, res) => {
     res.writeHead(reply.status, Object.fromEntries(reply.headers));
     return res.end(await reply.text());
   }
-  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat, '/api/push': push, '/api/upload': upload }[pathname];
+  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat, '/api/push': push, '/api/upload': upload, '/api/session': sessions, '/api/remind': remind }[pathname];
   if (account?.[req.method]) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
