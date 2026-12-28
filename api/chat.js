@@ -9,6 +9,8 @@ import { notify } from '../lib/push.js';
 export const APP = 'https://daybook.akshayashokanpothan.com/v2/';
 export const mentorEmail = () => (process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID || '').toLowerCase();
 
+const REACTIONS = ['up', 'down', 'heart', 'party', 'smile'];
+
 async function assignmentsOf(folder) {
   const drive = driveClient();
   return (await buildCourse(await drive.getFolder(folder), drive.listChildren)).assignments;
@@ -49,10 +51,12 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
     if (!chat) return json(404, { error: 'no_chat' });
     await arrived(chat.email);
     await query('UPDATE messages SET read_at = now() WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [chat.email, mine]);
-    const rows = await query('SELECT id, from_mentor, body, about, at, delivered_at, read_at FROM (SELECT * FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 200) recent ORDER BY id', [chat.email]);
+    const rows = await query('SELECT id, from_mentor, body, about, at, delivered_at, read_at, mentor_reaction, mentee_reaction FROM (SELECT * FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 200) recent ORDER BY id', [chat.email]);
     // Only your own messages say how far they have got.
-    const body = { messages: rows.map(({ from_mentor: fromMentor, delivered_at: delivered, read_at: read, ...m }) => (fromMentor === mine
-      ? { ...m, mine: true, status: read ? 'seen' : delivered ? 'received' : 'sent' } : { ...m, mine: false })) };
+    const body = { messages: rows.map(({ from_mentor: fromMentor, delivered_at: delivered, read_at: read, mentor_reaction: byMentor, mentee_reaction: byMentee, ...row }) => {
+      const m = { ...row, reaction: (mine ? byMentor : byMentee) ?? null, theirs: (mine ? byMentee : byMentor) ?? null };
+      return fromMentor === mine ? { ...m, mine: true, status: read ? 'seen' : delivered ? 'received' : 'sent' } : { ...m, mine: false };
+    }) };
     // Asked for once, when the chat opens: who is on the other side, and what a message can be tagged with.
     if (params.has('first')) {
       body.with = await person(mine ? chat.email : mentorEmail());
@@ -70,13 +74,29 @@ export async function POST(request, { mail = send, push = notify } = {}) {
   const user = who(request);
   if (!user) return json(401, { error: 'signed_out' });
   if (!sameOrigin(request)) return json(403, { error: 'forbidden' });
-  const { course, body, about = null } = await request.json().catch(() => ({}));
+  const { course, body, about = null, react, reaction = null } = await request.json().catch(() => ({}));
+  if (react !== undefined) return setReaction(user, course, react, reaction);
   const text = String(body ?? '').trim();
   if (!text || text.length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
   const chat = thread(user, course);
   if (!chat) return json(404, { error: 'no_chat' });
   try {
     return await deliver(user, chat, about, async () => ({ text, preview: text }), { mail, push });
+  } catch (error) {
+    console.error('chat', error.message);
+    return json(502, { error: 'unknown' });
+  }
+}
+
+// Each side has one reaction per message; null takes it back. Nobody is notified.
+async function setReaction(user, course, id, reaction) {
+  if (!Number.isInteger(id) || id < 1 || (reaction !== null && !REACTIONS.includes(reaction))) return json(400, { error: 'bad_request' });
+  const chat = thread(user, course);
+  if (!chat) return json(404, { error: 'no_chat' });
+  const column = user.role === 'mentor' ? 'mentor_reaction' : 'mentee_reaction';
+  try {
+    const rows = await query(`UPDATE messages SET ${column} = $1 WHERE id = $2 AND mentee = $3 RETURNING id`, [reaction, id, chat.email]);
+    return rows.length ? json(200, { ok: true }) : json(404, { error: 'no_message' });
   } catch (error) {
     console.error('chat', error.message);
     return json(502, { error: 'unknown' });

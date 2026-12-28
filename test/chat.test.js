@@ -34,6 +34,18 @@ test('each mentee has a private chat with the mentor, with unread counts and one
   assert.equal((await get('a@x.com')).unread, 1);
 });
 
+test('each side can react to a message in their own chat, change it and take it back', async () => {
+  const [first] = (await get('mentor@x.com', '?open=course-aaaaaaaa')).messages;
+  const open = async (email) => (await get(email, '?open=course-aaaaaaaa')).messages[0];
+  assert.equal(await post('mentor@x.com', { course: 'course-aaaaaaaa', react: first.id, reaction: 'heart' }), 200);
+  assert.equal(await post('a@x.com', { react: first.id, reaction: 'up' }), 200);
+  assert.deepEqual([(await open('a@x.com')).reaction, (await open('a@x.com')).theirs], ['up', 'heart']);
+  assert.equal(await post('a@x.com', { react: first.id, reaction: null }), 200);
+  assert.equal((await open('mentor@x.com')).theirs, null);
+  assert.equal(await post('b@x.com', { react: first.id, reaction: 'down' }), 404);
+  assert.equal(await post('a@x.com', { react: first.id, reaction: 'poop' }), 400);
+});
+
 test('empty, oversized, cross-site and stranger messages are refused', async () => {
   assert.equal(await post('a@x.com', { body: '  ' }), 400);
   assert.equal(await post('a@x.com', { body: 'x'.repeat(4001) }), 400);

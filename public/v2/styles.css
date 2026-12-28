@@ -314,6 +314,35 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .what small { display: block; color: #475069; font-size: 12px; }
 .picked-file button { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #475069; cursor: pointer; }
 .msg a.filecard { text-decoration: none; }
+
+/* Quick replies above the message box; they step aside while typing */
+.quick { display: flex; gap: 6px; max-height: 46px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; transition: max-height .22s ease, margin .22s ease, opacity .18s ease, visibility .22s; }
+.quick button { flex: none; height: 36px; padding: 0 10px; border: 1px solid var(--db-border); border-radius: var(--db-radius-pill); background: var(--db-surface); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.quick button:active { scale: .94; }
+.quick button:disabled { opacity: .5; }
+.typing .quick { max-height: 0; margin-bottom: 0; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .quick { transition: none; } }
+
+/* Reactions */
+.bubble { position: relative; }
+.bubble p { cursor: pointer; }
+.msg a { -webkit-touch-callout: none; }
+.msg a.filecard { -webkit-user-select: none; user-select: none; }
+.reactions { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 3; display: flex; gap: 4px; padding: 5px; border: 1px solid var(--db-border); border-radius: 20px; background: var(--db-surface); box-shadow: 0 12px 28px rgb(15 23 42 / .2); }
+.me .reactions { left: auto; right: 0; }
+.reactions button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid transparent; border-radius: 14px; cursor: pointer; }
+.reactions button[aria-pressed="true"] { border-color: currentColor; }
+.badges { position: relative; display: flex; gap: 4px; margin: -10px 10px 0; cursor: pointer; }
+.me .badges { justify-content: flex-end; }
+.badges > span { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 2px solid var(--db-canvas); border-radius: var(--db-radius-pill); font-size: 12px; font-weight: 600; }
+.badges svg { width: 15px; height: 15px; }
+.r-up { background: #DBEAFE; color: #1D4FD7; }
+.r-down { background: #FEF0D9; color: #B45309; }
+.r-heart { background: #FDE3E4; color: #C0262D; }
+.r-party { background: #E2F5E9; color: #157038; }
+.r-smile { background: #EEE7FB; color: #6D3FC4; }
+:is(.r-up, .r-down, .r-heart) svg { fill: color-mix(in srgb, currentColor 20%, transparent); }
+.react-key:focus-visible { position: static; width: auto; height: auto; clip-path: none; align-self: flex-start; font-size: 12px; }
 .chatting .toast { bottom: 90px; }
 
 /* Scheduling: a floating pill above the nav bar, and its form */

@@ -26,6 +26,21 @@ const STATUS = { sent: ['Sent', ONE], received: ['Received', TWO], seen: ['Seen'
 const ticks = (status) => (STATUS[status] ? `<span class="ticks is-${status}" title="${STATUS[status][0]}">${STATUS[status][1]}<span class="sr">, ${STATUS[status][0]}</span></span>` : '');
 const TAG = icon('<path d="M12.586 2.586C12.211 2.2109 11.7024 2.00011 11.172 2H4C3.46957 2 2.96086 2.21071 2.58579 2.58579C2.21071 2.96086 2 3.46957 2 4V11.172C2.00011 11.7024 2.2109 12.211 2.586 12.586L11.29 21.29C11.7445 21.7416 12.3592 21.9951 13 21.9951C13.6408 21.9951 14.2555 21.7416 14.71 21.29L21.29 14.71C21.7416 14.2555 21.9951 13.6408 21.9951 13C21.9951 12.3592 21.7416 11.7445 21.29 11.29L12.586 2.586Z"/><path d="M7.5 8C7.77614 8 8 7.77614 8 7.5C8 7.22386 7.77614 7 7.5 7C7.22386 7 7 7.22386 7 7.5C7 7.77614 7.22386 8 7.5 8Z" fill="currentColor" stroke="none"/>');
 const pad = (n) => String(n).padStart(2, '0');
+
+// Reactions: each has its own soft colour.
+const mark = (paths) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const REACTIONS = {
+  up: ['Thumbs up', mark('<path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88" /><path d="M7 10v12" />')],
+  down: ['Thumbs down', mark('<path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88" /><path d="M17 14V2" />')],
+  heart: ['Heart', mark('<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />')],
+  party: ['Celebrate', mark('<path d="M10 2.015a3 3 0 0 1 .836 3.216" /><path d="M14.53 8.849c0-.798.37-1.596 1.755-1.596 1.126 0 1.855-.515 1.855-1.684C18.153 2.948 20.6 2 22 2" /><path d="M15 2h.01" /><path d="M21 16h.01" /><path d="M22 11.764a3 3 0 0 0-4.246.247" /><path d="M22 7h.01" /><path d="M3.828 15.828 8.13 20.13" /><path d="m5.46 11.462 7.001 7" /><path d="M6 3h.01" /><path d="M6.591 8.465a1 1 0 0 1 1.585-.249l7.595 7.454a1 1 0 0 1-.341 1.646l-12.134 4.68A1 1 0 0 1 2 20.713L6.54 8.579z" />')],
+  smile: ['Smile', mark('<path d="M15 10V9" /><path d="M16.472 15a6 6 0 0 1-8.943 0" /><path d="M9 10V9" /><circle cx="12" cy="12" r="10" />')],
+};
+const pickerHtml = (m) => `<span class="reactions" role="group" aria-label="React">${Object.entries(REACTIONS).map(([key, [name, icon]]) => `<button type="button" class="r-${key}" data-react="${key}" aria-pressed="${m.reaction === key}" aria-label="${name}">${icon}</button>`).join('')}</span>`;
+const badgesHtml = (m) => {
+  const given = [m.reaction, m.theirs].filter((key) => REACTIONS[key]);
+  return given.length ? `<span class="badges">${[...new Set(given)].map((key) => `<span class="r-${key}" title="${REACTIONS[key][0]}">${REACTIONS[key][1]}${given.filter((k) => k === key).length > 1 ? '2' : ''}<span class="sr">${REACTIONS[key][0]}</span></span>`).join('')}</span>` : '';
+};
 const face = (person) => `<img class="face" src="${esc(person?.picture || '/avatar.svg')}" alt="" referrerpolicy="no-referrer">`;
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
 const dayName = (iso) => {
@@ -35,7 +50,10 @@ const dayName = (iso) => {
 // Text stays text; only full https links become links.
 const rich = (text) => esc(text).replace(/https:\/\/[^\s<]+/g, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
 
+const QUICK = ['Okay, Noted', 'Thanks', 'On it', 'LMC', 'BrB'];
+
 let timer;
+let held = false; // A long press has just opened the reactions, so its click is not a tap.
 let open; // The chat on screen: { course, last }.
 let checkedAt = 0;
 
@@ -58,9 +76,9 @@ export function leaveChat() {
   document.body.classList.remove('chatting');
 }
 
-function messageHtml(m, before) {
+function messageHtml(m, before, picking) {
   const day = before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`;
-  return `${day}<li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}</p><small>${time(m.at)}${ticks(m.status)}</small></li>`;
+  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}</p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React</button><small>${time(m.at)}${ticks(m.status)}</small></li>`;
 }
 
 const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -68,11 +86,12 @@ const toBottom = () => scrollTo(0, document.documentElement.scrollHeight);
 
 function draw(chat, messages, follow) {
   // Redraw for a new message, or when ticks change.
-  const state = messages.map((m) => `${m.id}${m.status ?? ''}`).join();
+  chat.messages = messages;
+  const state = `${chat.picking} ${messages.map((m) => `${m.id}${m.status ?? ''}${m.reaction ?? ''}-${m.theirs ?? ''}`).join()}`;
   if (state === chat.last) return;
   const stick = follow || atBottom();
   chat.last = state;
-  $('thread').innerHTML = messages.map((m, i) => messageHtml(m, messages[i - 1])).join('') || '<li class="day">No messages yet. Say hello.</li>';
+  $('thread').innerHTML = messages.map((m, i) => messageHtml(m, messages[i - 1], m.id === chat.picking)).join('') || '<li class="day">No messages yet. Say hello.</li>';
   if (stick) toBottom();
 }
 
@@ -80,6 +99,52 @@ async function refresh(chat, follow) {
   const { messages } = await call(`/api/chat?open=${encodeURIComponent(chat.course)}`);
   if (open === chat) draw(chat, messages, follow);
 }
+
+// Shows or hides the reactions of one message.
+function pick(chat, id) {
+  chat.picking = chat.picking === id ? null : id;
+  draw(chat, chat.messages);
+}
+
+async function react(chat, id, key, toast) {
+  const message = chat.messages.find((m) => m.id === id);
+  const reaction = message.reaction === key ? null : key;
+  chat.picking = null;
+  draw(chat, chat.messages.map((m) => (m === message ? { ...m, reaction } : m)));
+  try {
+    await call('/api/chat', { course: chat.course, react: id, reaction });
+  } catch {
+    toast('That reaction did not save. Try again.');
+    await refresh(chat).catch(() => {});
+  }
+}
+
+// A tap on a message opens its reactions. On a link or file a tap opens it, so hold instead.
+function watchReactions(chat, list, toast) {
+  let wait;
+  const idOf = (el) => Number(el.closest('.msg')?.dataset.id);
+  const stop = () => clearTimeout(wait);
+  list.addEventListener('pointerdown', (event) => {
+    held = false;
+    if (event.pointerType === 'mouse' || !event.target.closest('.bubble a')) return;
+    wait = setTimeout(() => { held = true; pick(chat, idOf(event.target)); }, 450);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointermove']) list.addEventListener(type, stop);
+  list.addEventListener('contextmenu', (event) => { if (held) event.preventDefault(); });
+  list.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (held) { held = false; return event.preventDefault(); }
+    const choice = event.target.closest('[data-react]');
+    if (choice) return react(chat, idOf(choice), choice.dataset.react, toast);
+    if (event.target.closest('a') || String(getSelection())) return;
+    if (event.target.closest('.bubble p, .badges, .react-key')) return pick(chat, idOf(event.target));
+    if (chat.picking) pick(chat, chat.picking);
+  });
+}
+
+// A tap anywhere else, or Escape, closes the reactions.
+document.addEventListener('click', (event) => { if (open?.picking && !event.target.closest('#thread')) pick(open, open.picking); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && open?.picking) pick(open, open.picking); });
 
 async function showThread(main, me, course, toast) {
   const mentor = me.role === 'mentor';
@@ -92,8 +157,10 @@ async function showThread(main, me, course, toast) {
       <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div></header>
     ${notifyHtml()}<ol class="thread" id="thread" aria-live="polite"></ol>
     <form class="composer" id="composer" novalidate>
+      <div class="quick" id="quick" role="group" aria-label="Quick replies">${QUICK.map((text) => `<button type="button">${text}</button>`).join('')}</div>
       <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" hidden>
       <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach a file</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
+  watchReactions(chat, $('thread'), toast);
   const box = $('message');
   const grow = () => {
     // Once there is text, the tag and file buttons make room for it.
@@ -117,6 +184,20 @@ async function showThread(main, me, course, toast) {
     $('chosen').innerHTML = file ? `${card(file.name, note ?? `${size(file.size)} · ready to send`)}<button type="button" id="unpick" aria-label="Remove the file">✕</button>` : '';
     if (file) $('unpick').addEventListener('click', () => { choose(null); $('file').value = ''; });
   };
+  // A quick reply is sent as it is; anything half typed stays in the box.
+  $('quick').addEventListener('click', async (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    event.stopPropagation();
+    button.disabled = true;
+    try {
+      await call('/api/chat', { course, body: button.textContent });
+      await refresh(chat, true);
+    } catch {
+      toast('That did not send. Try again.');
+    }
+    button.disabled = false;
+  });
   $('clip').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', (event) => {
     event.stopPropagation();
