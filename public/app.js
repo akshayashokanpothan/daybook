@@ -555,6 +555,12 @@ window.addEventListener('hashchange', (event) => {
   route();
   if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
 });
-route();
+
+// A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
+if (['tabs', 'join', 'join-for', 'profile'].every($)) route();
+else if (!sessionStorage.getItem('healed')) {
+  sessionStorage.setItem('healed', '1');
+  Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
+}
 
 navigator.serviceWorker?.register('/sw.js').catch(() => { /* the site works without it */ });

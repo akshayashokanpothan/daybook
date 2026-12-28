@@ -37,6 +37,19 @@
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript>Daybook needs JavaScript to list your sessions.</noscript>
+<script>
+  // Never leave a blank screen: if nothing has appeared, offer a clean reload.
+  setTimeout(function () {
+    var main = document.getElementById('main');
+    if (main.firstChild || document.querySelector('.splash')) return;
+    main.innerHTML = '<div class="setup"><div class="hero"><h1>Daybook did not load</h1><p>Check your connection, then reload.</p></div><div class="row"><button class="btn primary" type="button">Reload</button></div></div>';
+    main.querySelector('button').onclick = function () {
+      Promise.resolve(window.caches && caches.keys())
+        .then(function (keys) { return Promise.all((keys || []).map(function (key) { return caches.delete(key); })); })
+        .then(function () { location.reload(); }, function () { location.reload(); });
+    };
+  }, 8000);
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
