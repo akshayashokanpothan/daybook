@@ -14,14 +14,14 @@ async function assignmentsOf(folder) {
   return (await buildCourse(await drive.getFolder(folder), drive.listChildren)).assignments;
 }
 
-function who(request) {
+export function who(request) {
   const email = sessionEmail(request);
   const role = email && roleOf(email);
   return role ? { email, ...role } : null;
 }
 
 // The mentee whose chat this is: yourself, or for the mentor the one whose course was asked for.
-const thread = (user, course) => (user.role === 'mentee' ? { email: user.email, course: user.course } : mentees().find((m) => m.course === course));
+export const thread = (user, course) => (user.role === 'mentee' ? { email: user.email, course: user.course } : mentees().find((m) => m.course === course));
 const person = async (email) => (await query('SELECT name, picture FROM people WHERE email = $1', [email]))[0] ?? {};
 
 export async function GET(request, { assignments = assignmentsOf } = {}) {
@@ -39,7 +39,9 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
       const chats = await Promise.all(list.map(async (m) => {
         const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [m.email, mine]);
         const [last] = await query('SELECT body, at FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 1', [m.email]);
-        return { course: m.course, unread, last: last?.body ?? '', at: last?.at ?? null };
+        // A file's row shows its name, not its link.
+        const preview = (last?.body ?? '').replace(/^(.+)\nhttps:\/\/drive\.google\.com\/\S+$/, '📎 $1');
+        return { course: m.course, unread, last: preview, at: last?.at ?? null };
       }));
       return json(200, { unread: chats.reduce((sum, c) => sum + c.unread, 0), chats });
     }
@@ -54,6 +56,7 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
     // Asked for once, when the chat opens: who is on the other side, and what a message can be tagged with.
     if (params.has('first')) {
       body.with = await person(mine ? chat.email : mentorEmail());
+      body.files = Boolean(process.env.CHAT_UPLOAD_URL && process.env.CHAT_UPLOAD_SECRET);
       body.assignments = (await assignments(chat.course).catch(() => [])).map(({ number, name }) => ({ number, name }));
     }
     return json(200, body);
@@ -72,24 +75,28 @@ export async function POST(request, { mail = send, push = notify } = {}) {
   if (!text || text.length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
   const chat = thread(user, course);
   if (!chat) return json(404, { error: 'no_chat' });
-  const mine = user.role === 'mentor';
   try {
-    const [{ count }] = await query("SELECT count(*)::int AS count FROM messages WHERE mentee = $1 AND from_mentor = $2 AND at > now() - interval '1 minute'", [chat.email, mine]);
-    if (count >= 20) return json(429, { error: 'busy' });
-    const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor = $2 AND read_at IS NULL', [chat.email, mine]);
-    const [saved] = await query('INSERT INTO messages (mentee, from_mentor, body, about) VALUES ($1, $2, $3, $4) RETURNING id, body, about, at', [chat.email, mine, text, about]);
-    const from = mine ? 'Akshay' : (await person(chat.email)).name || 'your mentee';
-    const to = mine ? chat.email : mentorEmail();
-    // A failed notification must not look like a failed message.
-    await push(to, { id: saved.id, title: from, body: text.length > 140 ? `${text.slice(0, 139)}…` : text, url: mine ? '/v2/#chat' : `/v2/#chat/${chat.course}` })
-      .catch((error) => console.error('push', error.message));
-    // One email for a run of unread messages, not one each.
-    if (!unread) {
-      await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, text], link: `${APP}#chat` });
-    }
-    return json(200, { message: { ...saved, mine: true, status: 'sent' } });
+    return await deliver(user, chat, about, async () => ({ text, preview: text }), { mail, push });
   } catch (error) {
     console.error('chat', error.message);
     return json(502, { error: 'unknown' });
   }
+}
+
+// Saves a message and tells the other person. `content` runs only once the sender is under the limit.
+export async function deliver(user, chat, about, content, { mail = send, push = notify } = {}) {
+  const mine = user.role === 'mentor';
+  const [{ count }] = await query("SELECT count(*)::int AS count FROM messages WHERE mentee = $1 AND from_mentor = $2 AND at > now() - interval '1 minute'", [chat.email, mine]);
+  if (count >= 20) return json(429, { error: 'busy' });
+  const { text, preview } = await content();
+  const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor = $2 AND read_at IS NULL', [chat.email, mine]);
+  const [saved] = await query('INSERT INTO messages (mentee, from_mentor, body, about) VALUES ($1, $2, $3, $4) RETURNING id, body, about, at', [chat.email, mine, text, about]);
+  const from = mine ? 'Akshay' : (await person(chat.email)).name || 'your mentee';
+  const to = mine ? chat.email : mentorEmail();
+  // A failed notification must not look like a failed message.
+  await push(to, { id: saved.id, title: from, body: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview, url: mine ? '/v2/#chat' : `/v2/#chat/${chat.course}` })
+    .catch((error) => console.error('push', error.message));
+  // One email for a run of unread messages, not one each.
+  if (!unread) await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, preview], link: `${APP}#chat` });
+  return json(200, { message: { ...saved, mine: true, status: 'sent' } });
 }

@@ -294,3 +294,18 @@ body:has(.tabs:not([hidden]) .call:not([hidden])) .toast { bottom: calc(146px + 
 .item > .tag { flex: none; margin-left: auto; font-weight: 600; }
 .session > .tag { flex: none; align-self: flex-start; font-size: 13px; font-weight: 600; }
 a.btn.wide { display: flex; margin-bottom: 4px; }
+
+/* Files in chat */
+.clip { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--db-surface); color: var(--db-slate); cursor: pointer; }
+.clip[hidden], .picked-file[hidden] { display: none; }
+.clip:not([hidden]) + textarea { padding-left: 4px; }
+.pick[hidden] + .clip[hidden] + textarea { padding-left: 13px; }
+.picked-file, .filecard { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.picked-file { margin-bottom: 8px; padding: 10px 12px; border-radius: 18px; background: #E8F0FE; }
+.doc { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--db-surface); color: #1D4FD7; }
+.what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.what b { display: block; font-size: 14px; line-height: 1.35; }
+.what small { display: block; color: #475069; font-size: 12px; }
+.picked-file button { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #475069; cursor: pointer; }
+.msg a.filecard { text-decoration: none; }
+.chatting .toast { bottom: 90px; }

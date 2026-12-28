@@ -9,6 +9,18 @@ const BACK = icon('<path d="M15 18L9 12L15 6"/>');
 const SEND = icon('<path d="M10.0296 15.7599C9.8799 15.3463 9.64105 14.9706 9.32999 14.6595C9.01893 14.3485 8.64326 14.1096 8.22961 13.9599L2.51961 11.8799C2.35457 11.789 2.21857 11.6534 2.12726 11.4886C2.03594 11.3238 1.99304 11.1366 2.00349 10.9485C2.01394 10.7604 2.07732 10.579 2.18632 10.4254C2.29533 10.2717 2.44552 10.1519 2.61961 10.0799L19.6196 3.07991C19.8013 3.00717 20.0004 2.98936 20.1922 3.0287C20.3839 3.06803 20.5599 3.16278 20.6983 3.30119C20.8367 3.43961 20.9315 3.6156 20.9708 3.80735C21.0102 3.9991 20.9923 4.19819 20.9196 4.37991L13.9196 21.3799C13.842 21.5649 13.7105 21.7223 13.5422 21.8316C13.3739 21.9409 13.1766 21.9971 12.976 21.9928C12.7754 21.9884 12.5807 21.9239 12.4173 21.8074C12.2538 21.691 12.1292 21.5281 12.0596 21.3399L10.0296 15.7599Z"/><path d="M20.6998 3.2998L9.33984 14.6598"/>');
 const tick = (paths, width) => `<svg width="${width}" height="12" viewBox="0 0 ${width} 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const ONE = tick('<path d="M1.5 6.5 5 10l7-8" />', 14);
+const CLIP = icon('<path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 0 0-5.7-5.6l-8.4 8.5a6 6 0 0 0 8.5 8.5l8.4-8.6" />');
+const DOC = icon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8" /><path d="M8 17h8" />');
+const LIMIT = 4 * 1024 * 1024;
+const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const card = (name, note) => `<span class="doc">${DOC}</span><span class="what"><b>${esc(name)}</b><small>${esc(note)}</small></span>`;
+// A shared file is stored as its name and its Drive link.
+const FILE = /^(.{1,200})\n(https:\/\/drive\.google\.com\/[^\s"<>]+)$/;
+const bodyHtml = (body) => {
+  const [, name, url] = body.match(FILE) ?? [];
+  if (!url) return rich(body);
+  return `<a class="filecard" href="${esc(url)}" target="_blank" rel="noopener">${card(name, `${name.split('.').pop().toUpperCase()} · tap to open`)}</a>`;
+};
 const TWO = tick('<path d="M1.5 6.5 5 10l7-8" /><path d="m9.5 9 1 1 7-8" />', 19);
 const STATUS = { sent: ['Sent', ONE], received: ['Received', TWO], seen: ['Seen', TWO] };
 const ticks = (status) => (STATUS[status] ? `<span class="ticks is-${status}" title="${STATUS[status][0]}">${STATUS[status][1]}<span class="sr">, ${STATUS[status][0]}</span></span>` : '');
@@ -48,7 +60,7 @@ export function leaveChat() {
 
 function messageHtml(m, before) {
   const day = before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`;
-  return `${day}<li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${rich(m.body)}</p><small>${time(m.at)}${ticks(m.status)}</small></li>`;
+  return `${day}<li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}</p><small>${time(m.at)}${ticks(m.status)}</small></li>`;
 }
 
 const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -80,7 +92,8 @@ async function showThread(main, me, course, toast) {
       <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div></header>
     ${notifyHtml()}<ol class="thread" id="thread" aria-live="polite"></ol>
     <form class="composer" id="composer" novalidate>
-      <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
+      <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" hidden>
+      <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach a file</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
   const grow = () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 130)}px`; };
   box.addEventListener('input', grow);
@@ -91,6 +104,21 @@ async function showThread(main, me, course, toast) {
     $('pick').classList.toggle('on', Boolean(number));
   };
   $('about').addEventListener('change', (event) => { event.stopPropagation(); mark(); });
+  let file = null;
+  const choose = (next, note) => {
+    file = next;
+    $('chosen').hidden = !file;
+    $('chosen').innerHTML = file ? `${card(file.name, note ?? `${size(file.size)} · ready to send`)}<button type="button" id="unpick" aria-label="Remove the file">✕</button>` : '';
+    if (file) $('unpick').addEventListener('click', () => { choose(null); $('file').value = ''; });
+  };
+  $('clip').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', (event) => {
+    event.stopPropagation();
+    const [next] = event.target.files;
+    event.target.value = '';
+    if (next && next.size > LIMIT) return toast('That file is over 4 MB. Paste a Drive link instead.');
+    if (next) choose(next);
+  });
   // A keyboard sends with Enter; on a phone Enter makes a new line.
   box.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || matchMedia('(pointer: coarse)').matches) return;
@@ -101,17 +129,26 @@ async function showThread(main, me, course, toast) {
     event.preventDefault();
     event.stopPropagation();
     const body = box.value.trim();
-    const button = event.target.querySelector('button');
-    if (!body || button.disabled) return;
+    const button = event.target.querySelector('.send');
+    if ((!body && !file) || button.disabled) return;
     button.disabled = true;
     try {
-      await call('/api/chat', { course, body, about: Number($('about').value) || null });
+      const about = Number($('about').value) || null;
+      if (file) {
+        choose(file, 'Sending…');
+        const query = new URLSearchParams({ course, name: file.name, ...(about && { about }) });
+        const res = await fetch(`/api/upload?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+        if (!res.ok) throw new Error('upload');
+        choose(null);
+      }
+      if (body) await call('/api/chat', { course, body, about });
       box.value = '';
       $('about').value = '';
       mark();
       grow();
       await refresh(chat, true);
     } catch {
+      if (file) choose(file);
       toast('That did not send. Try again.');
     }
     button.disabled = false;
@@ -122,6 +159,7 @@ async function showThread(main, me, course, toast) {
     if (open !== chat) return;
     other = { ...other, ...Object.fromEntries(Object.entries(data.with ?? {}).filter(([, v]) => v)) };
     $('chat-face').innerHTML = face(other);
+    $('clip').hidden = !data.files;
     if (data.assignments?.length) {
       $('about').insertAdjacentHTML('beforeend', data.assignments.map((a) => `<option value="${a.number}">${pad(a.number)} · ${esc(a.name)}</option>`).join(''));
       $('pick').hidden = false;
