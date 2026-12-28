@@ -189,14 +189,22 @@ function defaultTask(list) {
 
 const MIN_STEPS = 4;
 
-// Numbers with no assignment yet are dashed; tapping one only says so.
-const lockedHtml = (number) => `<button type="button" class="chip none" data-locked="${pad(number)}" aria-disabled="true">${pad(number)}<span class="sr">, not assigned</span></button>`;
+// Each number is a card filled with its status colour: pale until picked, solid once picked.
+const CHECK = svg('<path d="M20 6 9 17l-5-5" />');
+const LOCK = svg('<rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />');
+const MARKS = { done: CHECK, late: '<i></i>', soon: '<i></i>', open: '<i></i>' };
+const cardHtml = (number, mark, label) => `<span class="mark">${mark}</span>${pixel(pad(number), 4)}<span class="what">${label}</span>`;
+
+// Numbers with no assignment yet are locked; tapping one only says so.
+const lockedHtml = (number) => `<button type="button" class="step none" data-locked="${pad(number)}" aria-disabled="true">${cardHtml(number, LOCK, 'Locked')}<span class="sr">, not assigned</span></button>`;
 
 function stepperHtml(list, selected) {
   const last = list.at(-1)?.number ?? 0;
   const locked = Array.from({ length: Math.max(0, MIN_STEPS - list.length) }, (_, i) => lockedHtml(last + i + 1)).join('');
-  return `<nav class="chips stepper" aria-label="Choose an assignment">${list.map((task) => `<button type="button" class="chip" data-pick="${esc(task.id)}" aria-pressed="${task === selected}" title="${esc(task.name)}">
-      ${pad(task.number)} ${STATUS[statusOf(task)]}<span class="sr">: ${esc(task.name)}</span></button>`).join('')}${locked}</nav>`;
+  return `<nav class="chips stepper" aria-label="Choose an assignment">${list.map((task) => {
+    const state = statusOf(task);
+    return `<button type="button" class="step is-${state}" data-pick="${esc(task.id)}" aria-pressed="${task === selected}" title="${esc(task.name)}">${cardHtml(task.number, MARKS[state], STATUS[state])}<span class="sr">: ${esc(task.name)}</span></button>`;
+  }).join('')}${locked}</nav>`;
 }
 
 function assignmentsHtml() {
