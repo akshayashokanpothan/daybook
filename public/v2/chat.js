@@ -52,6 +52,34 @@ const rich = (text) => esc(text).replace(/https:\/\/[^\s<]+/g, (url) => `<a href
 
 const QUICK = ['Okay, Noted', 'Thanks', 'On it', 'LMC', 'BrB'];
 
+// A call that starts within half an hour, or is on now, is offered at the top of the chat.
+const SOON = 30 * 60_000;
+
+function showSession(chat) {
+  const now = Date.now();
+  const next = chat.upcoming?.find((s) => s.meet && Date.parse(s.start) - now <= SOON && Date.parse(s.end) > now);
+  const strip = $('chat-call');
+  strip.hidden = !next;
+  if (!next) return;
+  const name = `${next.course.match(/\bU[XI]\b/)?.[0] ?? ''} Session`.trim();
+  const minutes = Math.ceil((Date.parse(next.start) - now) / 60_000);
+  const label = minutes > 0 ? `${name} in ${minutes} min` : `${name} now`;
+  strip.querySelector('span').innerHTML = `${esc(label)} <small>· ${new Date(next.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>`;
+  strip.querySelector('a').href = next.meet;
+}
+
+// The course list is read again every few minutes, so a session booked meanwhile still shows.
+async function watchSession(chat) {
+  if (Date.now() - (chat.askedAt ?? 0) > 3 * 60_000) {
+    chat.askedAt = Date.now();
+    try {
+      const res = await fetch(`/api/course?folder=${encodeURIComponent(chat.course)}`);
+      if (res.ok) chat.upcoming = (await res.json()).upcoming ?? [];
+    } catch { /* asked again later */ }
+  }
+  if (open === chat) showSession(chat);
+}
+
 let timer;
 let held = false; // A long press has just opened the reactions, so its click is not a tap.
 let open; // The chat on screen: { course, last }.
@@ -154,13 +182,15 @@ async function showThread(main, me, course, toast) {
   document.body.classList.add('chatting');
   $('tabs').hidden = true;
   main.innerHTML = `<header class="chatbar"><a class="round" href="${mentor ? '#chat' : '#'}">${BACK}<span class="sr">Back</span></a><span id="chat-face">${face(other)}</span>
-      <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div></header>
+      <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div>
+      <div class="call chat-call" id="chat-call" hidden><i aria-hidden="true"></i><span></span><a target="_blank" rel="noopener">Join<span class="sr"> (opens in a new tab)</span></a></div></header>
     ${notifyHtml()}<ol class="thread" id="thread" aria-live="polite"></ol>
     <form class="composer" id="composer" novalidate>
       <div class="quick" id="quick" role="group" aria-label="Quick replies">${QUICK.map((text) => `<button type="button">${text}</button>`).join('')}</div>
       <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" hidden>
       <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach a file</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   watchReactions(chat, $('thread'), toast);
+  watchSession(chat);
   const box = $('message');
   const grow = () => {
     // Once there is text, the tag and file buttons make room for it.
@@ -256,7 +286,11 @@ async function showThread(main, me, course, toast) {
   } catch {
     toast('Messages could not be loaded.');
   }
-  timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(chat).catch(() => {}); }, 5000);
+  timer = setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    refresh(chat).catch(() => {});
+    watchSession(chat);
+  }, 5000);
 }
 
 async function showList(main, me) {

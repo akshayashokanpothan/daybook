@@ -323,6 +323,11 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .typing .quick { max-height: 0; margin-bottom: 0; opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .quick { transition: none; } }
 
+/* A call about to start, under the chat's header */
+.chatbar { flex-wrap: wrap; }
+.chat-call { flex: 1 0 100%; margin: 0; padding: 6px 6px 6px 16px; border: 0; border-radius: var(--db-radius-pill); background: #111318; color: #fff; }
+.chat-call[hidden] { display: none; }
+
 /* Reactions */
 .bubble { position: relative; }
 .bubble p { cursor: pointer; }
