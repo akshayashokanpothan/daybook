@@ -31,19 +31,34 @@ async function progressOf(course, email) {
 // What the mentor called each session, keyed by "track/day".
 const namesOf = async (course) => Object.fromEntries((await query('SELECT item, name FROM session_names WHERE course = $1', [course])).map((r) => [r.item, r.name]));
 
+// New deadlines a mentee has asked for, keyed by assignment. `moved` is the last one the mentor agreed to.
+const extensionsOf = async (course) => Object.fromEntries((await query('SELECT assignment, asked, was, moved, reason, status FROM extensions WHERE course = $1', [course])).map(({ assignment, ...rest }) => [assignment, rest]));
+
+// The deadline in force: the agreed one, unless the brief now gives a later one.
+const dueNow = (task, extension) => (extension?.moved && new Date(extension.moved) > Date.parse(task.due) ? new Date(extension.moved).toISOString() : task.due);
+
+// Days are India days, as the deadlines are.
+const IST = 330 * 60_000;
+const istDay = (time) => new Date(time + IST).toISOString().slice(0, 10);
+const allowed = (day) => /^\d{4}-\d\d-\d\d$/.test(day) && day > istDay(Date.now()) && day <= istDay(Date.now() + 14 * 86_400_000);
+// The new day at the old time of day.
+const onDay = (day, was) => new Date(`${day}T${new Date(Date.parse(was) + IST).toISOString().slice(11, 19)}+05:30`);
+const nice = (time) => new Date(time).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+
 export async function GET(request, { assignments = assignmentsOf } = {}) {
   const user = who(request);
   if (!user) return json(401, { error: 'signed_out' });
   try {
     if (user.role === 'mentee') {
-      return json(200, { submissions: await latest(user.course), progress: await progressOf(user.course, user.email), names: await namesOf(user.course) });
+      return json(200, { submissions: await latest(user.course), progress: await progressOf(user.course, user.email), names: await namesOf(user.course), extensions: await extensionsOf(user.course) });
     }
     const all = await Promise.all(mentees().map(async (m) => {
       const [submissions, progress, tasks] = await Promise.all([latest(m.course), progressOf(m.course, m.email), assignments(m.course).catch(() => [])]);
       const names = Object.fromEntries(tasks.map((t) => [t.id, { name: t.name, number: t.number }]));
       const [person] = await query('SELECT seen_at FROM people WHERE email = $1', [m.email]);
-      const list = tasks.map(({ id, name, number, due }) => ({ id, name, number, due }));
-      return { ...m, progress, names: await namesOf(m.course), tasks: list, seen: person?.seen_at ?? null, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
+      const extensions = await extensionsOf(m.course);
+      const list = tasks.map((t) => ({ id: t.id, name: t.name, number: t.number, due: dueNow(t, extensions[t.id]) }));
+      return { ...m, progress, extensions, names: await namesOf(m.course), tasks: list, seen: person?.seen_at ?? null, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
     }));
     return json(200, { mentees: all });
   } catch (error) {
@@ -57,7 +72,7 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
   if (!user) return json(401, { error: 'signed_out' });
   if (!sameOrigin(request)) return json(403, { error: 'forbidden' });
   const body = await request.json().catch(() => ({}));
-  const mentorOnly = ['feedback', 'name'].includes(body.action);
+  const mentorOnly = ['feedback', 'name', 'decide'].includes(body.action);
   if (mentorOnly !== (user.role === 'mentor')) return json(403, { error: 'forbidden' });
 
   try {
@@ -93,6 +108,38 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
       if (name) await query('INSERT INTO session_names (course, item, name) VALUES ($1, $2, $3) ON CONFLICT (course, item) DO UPDATE SET name = $3', [body.course, body.item, name]);
       else await query('DELETE FROM session_names WHERE course = $1 AND item = $2', [body.course, body.item]);
       return json(200, { name });
+    }
+
+    if (body.action === 'propose') {
+      const reason = String(body.reason ?? '').trim();
+      if (!reason || reason.length > 500 || !allowed(body.date)) return json(400, { error: 'bad_request' });
+      const task = (await assignments(user.course)).find((a) => a.id === body.assignment);
+      if (!task?.due) return json(404, { error: 'no_assignment' });
+      const was = dueNow(task, (await extensionsOf(user.course))[task.id]);
+      if (Date.parse(was) > Date.now()) return json(409, { error: 'not_due' });
+      const [sent] = await query('SELECT 1 FROM submissions WHERE course = $1 AND email = $2 AND assignment = $3 LIMIT 1', [user.course, user.email, task.id]);
+      if (sent) return json(409, { error: 'submitted' });
+      // One request at a time, so a second tap cannot send a second email.
+      const [saved] = await query(`INSERT INTO extensions (course, assignment, asked, was, reason, status) VALUES ($1, $2, $3, $4, $5, 'asked')
+        ON CONFLICT (course, assignment) DO UPDATE SET asked = $3, was = $4, reason = $5, status = 'asked' WHERE extensions.status <> 'asked'
+        RETURNING asked, was, moved, reason, status`, [user.course, task.id, onDay(body.date, was).toISOString(), was, reason]);
+      if (!saved) return json(409, { error: 'waiting' });
+      const mailed = await mail({ to: process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID, subject: `New date asked: ${task.name}`, lines: [`A new deadline was proposed for "${task.name}": ${nice(saved.asked)} IST.`, `Reason: ${reason}`], link: APP });
+      return json(200, { extension: saved, mailed });
+    }
+
+    if (body.action === 'decide') {
+      const mentee = mentees().find((m) => m.course === body.course);
+      if (!mentee || !['approve', 'decline'].includes(body.verdict) || (body.date && !allowed(body.date))) return json(400, { error: 'bad_request' });
+      const current = (await extensionsOf(mentee.course))[body.assignment];
+      if (current?.status !== 'asked') return json(404, { error: 'no_request' });
+      const yes = body.verdict === 'approve';
+      const moved = yes ? (body.date ? onDay(body.date, current.was) : new Date(current.asked)).toISOString() : current.moved;
+      const [saved] = await query('UPDATE extensions SET status = $3, moved = $4 WHERE course = $1 AND assignment = $2 RETURNING asked, was, moved, reason, status',
+        [mentee.course, body.assignment, yes ? 'approved' : 'declined', moved]);
+      const name = (await assignments(mentee.course).catch(() => [])).find((a) => a.id === body.assignment)?.name ?? 'your assignment';
+      const mailed = await mail({ to: mentee.email, subject: yes ? `New deadline: ${name}` : `Deadline unchanged: ${name}`, lines: [yes ? `Akshay agreed a new deadline for "${name}": ${nice(saved.moved)} IST.` : `Akshay did not agree the new date for "${name}". Send your work as soon as you can, or propose another date.`], link: `${APP}#assignments` });
+      return json(200, { extension: saved, mailed });
     }
 
     if (body.action === 'feedback') {

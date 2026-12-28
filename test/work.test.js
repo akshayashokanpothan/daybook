@@ -77,3 +77,24 @@ test('only the mentor names a session, and the mentee sees it', async () => {
   await post(mentor, { ...named, name: '' });
   assert.deepEqual(await names(), {});
 });
+
+test('a late mentee proposes a new date and only the mentor moves the deadline', async () => {
+  process.env.MENTEES = 'a@x.com:course-aaaaaaaa';
+  const [a, mentor] = [await signIn('a@x.com'), await signIn('mentor@x.com')];
+  const day = (ahead) => new Date(Date.now() + 330 * 60_000 + ahead * 86_400_000).toISOString().slice(0, 10);
+  const due = new Date(Date.now() - 86_400_000).toISOString();
+  const late = { ...deps, assignments: async () => [{ id: 't2', name: 'Plan', number: 2, due }] };
+  const send = async (cookie, body) => { const res = await work.POST(request(body, cookie), late); return [res.status, await res.json()]; };
+  const ask = { action: 'propose', assignment: 't2', date: day(2), reason: 'Exams' };
+  const agree = { action: 'decide', course: 'course-aaaaaaaa', assignment: 't2', verdict: 'approve' };
+  assert.equal((await send(a, { ...ask, date: day(0) }))[0], 400);
+  assert.equal((await send(a, ask))[0], 200);
+  assert.equal((await send(a, ask))[0], 409);
+  assert.equal((await send(a, agree))[0], 403);
+  assert.equal((await send(mentor, agree))[0], 200);
+  const all = await (await work.GET(request(null, mentor), late)).json();
+  const moved = all.mentees[0].tasks[0].due;
+  assert.equal(new Date(Date.parse(moved) + 330 * 60_000).toISOString().slice(0, 10), day(2));
+  assert.equal(moved.slice(11), due.slice(11, 19) + '.000Z');
+  assert.equal((await send(a, ask))[1].error, 'not_due');
+});

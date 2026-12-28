@@ -1,6 +1,6 @@
 // Keeps the app opening without a connection. Always tries the network first, so updates show at once.
 // Sessions are not cached here: app.js keeps its own copy of the course.
-const CACHE = 'daybook-v9';
+const CACHE = 'daybook-v10';
 const SHELL = ['/', '/app.js', '/assignments.svg', '/avatar.svg', '/courses.js', '/favicon.svg', '/fonts/ibm-plex-mono-latin-500-normal.woff2', '/fonts/ibm-plex-mono-latin-600-normal.woff2', '/fonts/inter.woff2', '/logo.svg', '/sample.js', '/splash.js', '/styles.css', '/tokens.css'];
 
 self.addEventListener('install', (event) => {

@@ -48,7 +48,8 @@ export function googleButton(element, clientId, onError) {
 }
 
 // Brings the server's copy into this device. `extra` is what only this device had, to send up once.
-export function store(course, { submissions = [], progress = {}, names }, merge) {
+export function store(course, { submissions = [], progress = {}, names, extensions }, merge) {
+  if (extensions) write(`ext:${course}`, extensions);
   if (names) write(`names:${course}`, names);
   const extra = {};
   for (const kind of KEYS) {
@@ -77,7 +78,7 @@ export async function signOut() {
   // Stop this phone getting the next person's messages.
   await import('./push.js').then((push) => push.disablePush()).catch(() => {});
   await call('/api/auth', undefined, 'DELETE').catch(() => {});
-  Object.keys(localStorage).filter((key) => /^(me$|merged:|sub:|names:|steps:|done:|todo:|course2:|last$)/.test(key)).forEach((key) => localStorage.removeItem(key));
+  Object.keys(localStorage).filter((key) => /^(me$|merged:|sub:|names:|ext:|steps:|done:|todo:|course2:|last$)/.test(key)).forEach((key) => localStorage.removeItem(key));
   location.hash = '';
   location.reload();
 }

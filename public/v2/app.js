@@ -150,7 +150,8 @@ function handInHtml({ id }, ready, sent) {
 }
 
 function assignmentHtml(task) {
-  const { id, number = 1, name, due, given, steps = [], notes = [], files } = task;
+  const { id, number = 1, name, given, steps = [], notes = [], files } = task;
+  const due = dueOf(task);
   const brief = files.find((f) => /pdf|document/.test(f.mime)) ?? files[0];
   const others = files.filter((f) => f !== brief);
   const ticked = stepSet(course.id);
@@ -160,7 +161,7 @@ function assignmentHtml(task) {
   const clock = !due || sent ? '' : `<section class="panel">
       <div class="line"><span>Time left on ${pad(number)}</span>${Date.parse(due) - Date.now() < SOON ? `<b class="tag">${Date.parse(due) > Date.now() ? 'Due soon' : 'Overdue'}</b>` : ''}</div>
       <div data-due="${esc(due)}" data-given="${esc(given ?? '')}">${countdownHtml(due, given)}</div></section>`;
-  return `${clock}<div data-task="${esc(id)}">
+  return `${clock}${extensionHtml(task, sent)}<div data-task="${esc(id)}">
     <div class="title"><h2>${esc(name)}</h2>${brief ? `<a class="btn small" ${openAttrs(brief)}>Brief${NEW_TAB}</a>` : ''}</div>
     ${notes.map((line) => `<p class="note">${esc(line)}</p>`).join('')}
     ${steps.length ? `<div class="progress"><div class="bars thin" aria-hidden="true">${segments(steps.map(has))}</div><span>${count} of ${steps.length} done</span></div>
@@ -173,7 +174,90 @@ function assignmentHtml(task) {
 const STATUS = { done: 'Submitted', late: 'Overdue', soon: 'Due soon', open: 'Open' };
 const SOON = 48 * 60 * 60_000;
 
-function statusOf({ id, due }) {
+// The next five India days, to tap one as the new deadline.
+const istDay = (ahead) => new Date(Date.now() + 330 * 60_000 + ahead * 86_400_000).toISOString().slice(0, 10);
+const dayPart = (day, options) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' });
+const askText = (day) => `Request ${dayPart(day, { weekday: 'short' })}, ${dayPart(day, { day: 'numeric', month: 'short' })}`;
+
+function extensionHtml(task, sent) {
+  const due = dueOf(task);
+  if (mentor() || !me || sent || !due) return '';
+  const asked = extensionsFor(course.id)[task.id];
+  if (asked?.status === 'asked') return `<section class="panel"><div class="line"><span>New date requested</span><b class="tag blue">Waiting for Akshay</b></div><p class="newdate">${esc(stamp(asked.asked))}</p></section>`;
+  if (Date.parse(due) > Date.now()) return '';
+  const days = [1, 2, 3, 4, 5].map((i) => {
+    const day = istDay(i);
+    return `<label><input type="radio" name="newdate" value="${day}"${i === 2 ? ' checked' : ''}><span><small>${dayPart(day, { weekday: 'short' })}</small><b>${dayPart(day, { day: 'numeric' })}</b></span></label>`;
+  }).join('');
+  return `<section class="panel propose" data-propose="${esc(task.id)}">
+    <p class="kick">Pick a new date</p>
+    ${asked?.status === 'declined' ? '<p class="note">That date was not agreed. Pick another, or message Akshay.</p>' : ''}
+    <div class="daystrip" role="radiogroup" aria-label="New date">${days}</div>
+    <textarea rows="2" maxlength="500" aria-label="Why do you need more time?" placeholder="Why do you need more time?"></textarea>
+    <p class="err" role="alert"></p>
+    <button type="button" class="btn primary wide" data-ask>${askText(istDay(2))}</button>
+  </section>`;
+}
+
+async function propose(button) {
+  const box = button.closest('[data-propose]');
+  const reason = box.querySelector('textarea').value.trim();
+  const fail = (text) => (box.querySelector('.err').textContent = text);
+  if (!reason) return (box.querySelector('textarea').focus(), fail('Add a line on why you need more time.'));
+  if (button.disabled) return;
+  fail('');
+  button.disabled = true;
+  try {
+    const assignment = box.dataset.propose;
+    const { extension } = await call('/api/work', { action: 'propose', assignment, date: box.querySelector('input:checked').value, reason });
+    store.set(`ext:${course.id}`, { ...extensionsFor(course.id), [assignment]: extension });
+    document.activeElement?.blur();
+    route();
+    toast('Request sent to Akshay.');
+  } catch {
+    button.disabled = false;
+    fail('Not sent. Check your connection and try again.');
+  }
+}
+
+// What is waiting for the mentor's answer, across mentees.
+function requestsHtml() {
+  const cards = team.flatMap((m) => Object.entries(m.extensions ?? {}).filter(([, e]) => e.status === 'asked').map(([id, e]) => {
+    const task = m.tasks.find((t) => t.id === id);
+    return `<section class="panel request" data-request="${esc(id)}" data-course="${esc(m.course)}">
+      <p class="who"><b>${esc(m.name)}${task ? ` · Assignment ${pad(task.number)}` : ''}</b></p>
+      <p>${esc(task?.name ?? 'Assignment')}</p><p class="note">Was due ${esc(stamp(e.was))}</p>
+      <p class="newdate">${esc(stamp(e.asked))}</p><p class="why">“${esc(e.reason)}”</p>
+      <button type="button" class="btn primary wide" data-decide="approve">Approve new date</button>
+      <div class="pair"><button type="button" class="btn" data-change>Change date</button><button type="button" class="btn" data-decide="decline">Decline</button></div>
+      <div class="other" hidden><input type="date" aria-label="New date" min="${istDay(1)}" max="${istDay(14)}"><button type="button" class="btn" data-decide="approve">Set this date</button></div>
+    </section>`;
+  }));
+  return cards.length ? `<h2 class="label">New date requests</h2>${cards.join('')}` : '';
+}
+
+async function decide(button) {
+  const box = button.closest('[data-request]');
+  const other = button.closest('.other');
+  const date = other ? other.querySelector('input').value : undefined;
+  if (other && !date) return toast('Pick a date first.');
+  const buttons = box.querySelectorAll('button');
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    const { mailed } = await call('/api/work', { action: 'decide', course: box.dataset.course, assignment: box.dataset.request, verdict: button.dataset.decide, date });
+    await loadTeam();
+    document.activeElement?.blur();
+    route();
+    toast(mailed ? 'Sent. Your mentee has an email.' : 'Saved. The email did not go, so tell your mentee.');
+  } catch {
+    buttons.forEach((b) => (b.disabled = false));
+    toast('Not saved. Check your connection and try again.');
+  }
+}
+
+function statusOf(task) {
+  const { id } = task;
+  const due = dueOf(task);
   if (store.get(subKey(course.id), {})[id]) return 'done';
   const left = due ? Date.parse(due) - Date.now() : Infinity;
   return left <= 0 ? 'late' : left < SOON ? 'soon' : 'open';
@@ -184,7 +268,7 @@ let pickedTask; // The assignment chosen in the row of numbers.
 // Without a choice: the next one due that is not sent yet, else the newest unsent, else the newest.
 function defaultTask(list) {
   const unsent = list.filter((t) => statusOf(t) !== 'done');
-  const next = unsent.filter((t) => t.due && Date.parse(t.due) > Date.now()).sort((a, b) => Date.parse(a.due) - Date.parse(b.due))[0];
+  const next = unsent.filter((t) => Date.parse(dueOf(t)) > Date.now()).sort((a, b) => Date.parse(dueOf(a)) - Date.parse(dueOf(b)))[0];
   return next ?? unsent.at(-1) ?? list.at(-1);
 }
 
@@ -332,7 +416,7 @@ function upNextHtml() {
   const open = (course.assignments ?? []).filter((t) => statusOf(t) !== 'done');
   if (open.length) {
     const task = defaultTask(open);
-    rows.push(row(pad(task.number), task.name, task.due ? `Due ${stamp(task.due)}` : 'Open', 'href="#assignments"', statusOf(task) !== 'open'));
+    rows.push(row(pad(task.number), task.name, dueOf(task) ? `Due ${stamp(dueOf(task))}` : 'Open', 'href="#assignments"', statusOf(task) !== 'open'));
   }
   const todo = course.todos?.[0];
   if (todo) {
@@ -357,7 +441,7 @@ function reviewHtml() {
   if (teamLoading) return `<p class="note" role="status">Loading your mentees' work.</p>${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
-  return `<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
+  return `${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
     ${pending.length ? `<h2 class="label">Still pending</h2><ul class="list">${pending.map((t) => row(pad(t.number), t.name, `${t.mentee.name} · ${t.due ? `due ${stamp(t.due)}` : 'open'}`, `href="${link('mentees', t.mentee.course)}"`, t.due && Date.parse(t.due) - Date.now() < SOON)).join('')}</ul>` : ''}
@@ -618,8 +702,15 @@ const dayTitle = (day) => day.named || day.title || day.date || `Session ${day.n
 function applyNames() {
   const names = store.get(`names:${course.id}`, {});
   for (const track of course.tracks) for (const day of track.days) day.named = names[`${track.id}/${day.key}`];
+  const extensions = extensionsFor(course.id);
+  for (const task of course.assignments ?? []) {
+    const moved = extensions[task.id]?.moved;
+    task.moved = moved && Date.parse(moved) > Date.parse(task.due) ? moved : undefined;
+  }
 }
-const asDrive = (value) => JSON.stringify(value, (key, v) => (key === 'named' ? undefined : v));
+const extensionsFor = (courseId) => store.get(`ext:${courseId}`, {});
+const dueOf = (task) => task.moved || task.due;
+const asDrive = (value) => JSON.stringify(value, (key, v) => (key === 'named' || key === 'moved' ? undefined : v));
 const PEN = svg('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />');
 
 // What a file is shows before its name is read: slides first, then notes, then everything else.
@@ -937,6 +1028,7 @@ function tick(box) {
 
 document.addEventListener('change', ({ target }) => {
   if (target.name === 'verdict') return;
+  if (target.name === 'newdate') return void (target.closest('[data-propose]').querySelector('[data-ask]').textContent = askText(target.value));
   if (mentor() && target.type === 'checkbox') {
     target.checked = !target.checked;
     return toast('Only your mentee can tick this.');
@@ -971,11 +1063,14 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-signout], [data-notify]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-signout], [data-notify]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
   else if (hit.dataset.name) openName(hit.dataset.name);
+  else if ('ask' in hit.dataset) propose(hit);
+  else if ('change' in hit.dataset) hit.closest('[data-request]').querySelector('.other').hidden = false;
+  else if (hit.dataset.decide) decide(hit);
   else if (hit.dataset.view) {
     course = null;
     const { course: folder } = team.find((m) => m.email === hit.dataset.view);
