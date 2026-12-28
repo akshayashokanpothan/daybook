@@ -485,9 +485,9 @@ function menteeHtml() {
   const held = doneSet(course.id);
   const sessions = course.tracks.map((track) => `<section class="panel">${progressHtml(track, describe(track).title)}</section>
     <ol class="list sessions">${track.days.filter((day) => day.files.length).reverse().map((day) => {
-    const { notes, slides, tutorial } = sortFiles(day);
+    const { notes, slides } = sortFiles(day);
     const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}${NEW_TAB}</a>` : '');
-    return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${chip(tutorial, 'Watch Tutorial', 'tutorial', PLAY_ICON)}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
+    return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
   }).join('')}</ol>`).join('');
   return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
     ${assignments ? `<h2 class="label">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
@@ -720,7 +720,7 @@ const NOTES_ICON = fileIcon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a
 const PLAY_ICON = fileIcon('<polygon points="7 4 20 12 7 20" />');
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
-// The day's notes, deck and tutorial video each get a button. With several, the one named after a day wins.
+// Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
 function sortFiles(day) {
   const first = (kind) => {
     const files = day.files.filter((f) => f.kind === kind);
@@ -728,8 +728,7 @@ function sortFiles(day) {
   };
   const notes = first('notes');
   const slides = first('slides');
-  const tutorial = first('recording');
-  return { notes, slides, tutorial, others: day.files.filter((f) => f !== notes && f !== slides && f !== tutorial) };
+  return { notes, slides, others: day.files.filter((f) => f !== notes && f !== slides) };
 }
 
 const action = (file, text, label, kind) => (file
@@ -761,12 +760,12 @@ function findLatest(fallback) {
 function latestHtml(selected) {
   return findLatest(selected).map(({ track, day }, i) => {
     const label = dayLabel(day);
-    const { notes, slides, tutorial } = sortFiles(day);
+    const { notes, slides } = sortFiles(day);
     const id = `latest-title-${i}`;
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}${tutorial ? `<a class="btn k-tutorial" ${openAttrs(tutorial)}>${PLAY_ICON}Watch Tutorial<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : ''}</div>
+    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}</div>
   </section>`;
   }).join('');
 }
@@ -774,7 +773,7 @@ function latestHtml(selected) {
 function sessionHtml(track, day, done) {
   const key = `${track.id}/${day.key}`;
   const label = dayLabel(day);
-  const { notes, slides, tutorial, others } = sortFiles(day);
+  const { notes, slides, others } = sortFiles(day);
   const named = day.named || day.title;
   const detail = [named && day.date, day.description].filter(Boolean).map(esc).join(' · ');
   // After a session the mentor names it here; a name already there is tapped to change it.
@@ -786,7 +785,7 @@ function sessionHtml(track, day, done) {
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${title}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
-      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${chip(tutorial, 'Watch Tutorial', 'tutorial', PLAY_ICON)}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }

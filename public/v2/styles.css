@@ -328,13 +328,12 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .chat-call { flex: 1 0 100%; margin: 0; padding: 6px 6px 6px 16px; border: 0; border-radius: var(--db-radius-pill); background: #111318; color: #fff; }
 .chat-call[hidden] { display: none; }
 
-/* Files by weight: slides solid blue, notes light blue, the tutorial light red, the rest grey */
+/* Files by weight: slides solid blue, notes light blue, the rest grey */
 .btn.k-slides { border-color: transparent; background: #2563EB; color: #fff; }
 .btn.k-notes { border-color: transparent; background: #DBEAFE; color: #1D4ED8; }
-.btn.k-tutorial { border-color: transparent; background: #FEE2E2; color: #B91C1C; }
 .btn.k-rest { border-color: transparent; background: #F5F5F6; color: #3F4350; font-weight: 500; }
 .btn.k-slides:hover { border-color: #1D4ED8; }
-.btn.k-notes:hover, .btn.k-tutorial:hover, .btn.k-rest:hover { border-color: currentColor; }
+.btn.k-notes:hover, .btn.k-rest:hover { border-color: currentColor; }
 .btn .kind { flex: none; width: 15px; height: 15px; }
 .btn.file .kind + span { flex: 1; }
 
@@ -403,8 +402,7 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 /* Dark mode (Graphite). Tokens change in tokens.css; these are the colours set by hand above. */
 [data-theme="dark"] { color-scheme: dark; --cobalt-deep: #93B4FF; --selected: #2563EB26; }
 [data-theme="dark"] :is(.round, .btn.k-rest) { background: var(--db-surface-muted); color: #E4E6EB; }
-[data-theme="dark"] .btn:not(.k-slides, .k-notes, .k-tutorial, .k-rest, .primary):hover { border-color: #4B5060; }
-[data-theme="dark"] .btn.k-tutorial { background: #3A1B1F; color: #FFB4B4; }
+[data-theme="dark"] .btn:not(.k-slides, .k-notes, .k-rest, .primary):hover { border-color: #4B5060; }
 [data-theme="dark"] :is(.btn.k-notes, .tag.blue, .picked-file, .r-up, .step.is-open) { background: #1B2A4D; color: #A9C4FF; }
 [data-theme="dark"] :is(.tag:not(.blue, .ok, .no), .step.is-soon, .step.is-late, .r-heart) { background: #3A1B23; color: #FF9AAE; }
 [data-theme="dark"] :is(.tag.ok, .step.is-done, .r-party) { background: #15301F; color: #7EE2A3; }
