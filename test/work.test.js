@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, createSign } from 'node:crypto';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import * as auth from '../api/auth.js';
+import * as work from '../api/work.js';
+import { useQuery } from '../lib/db.js';
+
+Object.assign(process.env, { GOOGLE_CLIENT_ID: 'client', DATABASE_URL: 'postgres://test', MENTOR_EMAIL: 'mentor@x.com', MENTEES: 'a@x.com:course-aaaaaaaa,b@x.com:course-bbbbbbbb' });
+delete process.env.RESEND_API_KEY;
+
+const db = new PGlite();
+useQuery(async (text, params) => (await db.query(text, params)).rows);
+
+const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const keys = [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1' }];
+const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+function token(email, extra = {}) {
+  const body = `${b64({ alg: 'RS256', kid: 'k1' })}.${b64({ aud: 'client', iss: 'https://accounts.google.com', exp: Date.now() / 1000 + 600, email, email_verified: true, given_name: email[0], ...extra })}`;
+  return `${body}.${createSign('RSA-SHA256').update(body).sign(privateKey, 'base64url')}`;
+}
+const request = (body, cookie = '', headers = {}) => new Request('https://d.test/api', { method: body ? 'POST' : 'GET', headers: { host: 'd.test', cookie, ...headers }, body: body && JSON.stringify(body) });
+const signIn = async (email) => (await auth.POST(request({ credential: token(email) }), { keys })).headers.get('set-cookie').split(';')[0];
+const sent = [];
+const deps = { assignments: async () => [{ id: 't1', name: 'Mockup', number: 1 }], mail: async (m) => { sent.push(m); return true; } };
+const post = async (cookie, body) => { const res = await work.POST(request(body, cookie), deps); return [res.status, await res.json()]; };
+
+test('only invited people with a genuine Google token get in', async () => {
+  const status = async (credential) => (await auth.POST(request({ credential }), { keys })).status;
+  assert.equal(await status(token('stranger@x.com')), 403);
+  assert.equal(await status(token('a@x.com', { aud: 'other' })), 401);
+  assert.equal(await status(token('a@x.com', { exp: 1 })), 401);
+  assert.equal(await status(token('a@x.com', { email_verified: false })), 401);
+  assert.equal(await status(`${token('a@x.com').slice(0, -6)}AAAAAA`), 401);
+  assert.equal(await status(token('a@x.com')), 200);
+  assert.equal((await work.GET(request(null, 'daybook_session=eyJ9.bad'), deps)).status, 401);
+});
+
+test('a mentee saves work only in their own course, and the mentor gives feedback', async () => {
+  const [a, b, mentor] = [await signIn('a@x.com'), await signIn('b@x.com'), await signIn('mentor@x.com')];
+  const [status, { submission }] = await post(a, { action: 'submit', assignment: 't1', url: 'https://figma.com/x' });
+  assert.equal(status, 200);
+  await post(a, { action: 'progress', kind: 'steps', key: 't1/Read', on: true });
+
+  const mine = await (await work.GET(request(null, a), deps)).json();
+  assert.equal(mine.submissions.length, 1);
+  assert.deepEqual(mine.progress.steps, ['t1/Read']);
+  const theirs = await (await work.GET(request(null, b), deps)).json();
+  assert.deepEqual([theirs.submissions, theirs.progress.steps], [[], []]);
+
+  assert.equal((await post(a, { action: 'feedback', id: submission.id, feedback: 'x', verdict: 'complete' }))[0], 403);
+  assert.equal((await post(mentor, { action: 'submit', assignment: 't1', url: 'https://x.com' }))[0], 403);
+  assert.equal((await post(mentor, { action: 'feedback', id: submission.id, feedback: 'Good', verdict: 'changes' }))[0], 200);
+  assert.equal(sent.at(-1).to, 'a@x.com');
+
+  const all = await (await work.GET(request(null, mentor), deps)).json();
+  assert.equal(all.mentees[0].submissions[0].feedback, 'Good');
+  assert.equal(all.mentees[0].submissions[0].name, 'Mockup');
+});
+
+test('other sites and removed people are refused', async () => {
+  const a = await signIn('a@x.com');
+  assert.equal((await work.POST(request({ action: 'progress', kind: 'done', key: 'k', on: true }, a, { origin: 'https://evil.test' }), deps)).status, 403);
+  process.env.MENTEES = 'b@x.com:course-bbbbbbbb';
+  assert.equal((await work.GET(request(null, a), deps)).status, 401);
+});

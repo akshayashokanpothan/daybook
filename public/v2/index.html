@@ -23,7 +23,7 @@
     <div class="heading"><h1><a id="brand" href="#">Daybook</a></h1><p id="subtitle">A little better, every day.</p></div>
     <div class="actions">
       <button class="round" type="button" id="find" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg><span class="sr">Search</span></button>
-      <a class="avatar" id="profile" href="#profile" hidden><img src="/avatar.svg" alt="Profile" width="44" height="44"></a>
+      <a class="avatar" id="profile" href="#profile" hidden><img src="/avatar.svg" alt="Profile" width="44" height="44" referrerpolicy="no-referrer"></a>
     </div>
   </header>
   <div class="tabs" id="tabs" hidden>
@@ -41,6 +41,15 @@
 <dialog class="search" id="search" aria-label="Search">
   <div class="bar"><input id="query" type="search" autocomplete="off" placeholder="Search sessions, work, to do" aria-label="Search sessions, work and to do"><button type="button" data-close>Cancel</button></div>
   <ul class="list" id="results" aria-live="polite"></ul>
+</dialog>
+<dialog class="search sheet" id="review" aria-labelledby="review-title">
+  <div class="bar"><button type="button" id="review-close">Close</button><a class="btn small" id="review-link" target="_blank" rel="noopener">Open link</a></div>
+  <p class="note" id="review-meta"></p><h2 id="review-title"></h2>
+  <textarea id="review-text" rows="6" maxlength="4000" aria-label="Your feedback" placeholder="Your feedback"></textarea>
+  <div class="row verdict" role="radiogroup" aria-label="Result"><label><input type="radio" name="verdict" value="changes" checked><span class="chip">Needs changes</span></label><label><input type="radio" name="verdict" value="complete"><span class="chip">Complete</span></label></div>
+  <p class="err" id="review-error" role="alert"></p>
+  <button type="button" class="btn primary wide" id="review-send">Send feedback</button>
+  <p class="note">Your mentee gets an email with your note.</p>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript>Daybook needs JavaScript to list your sessions.</noscript>

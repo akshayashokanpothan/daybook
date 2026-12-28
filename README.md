@@ -102,3 +102,14 @@ You are copied on every email the mentee gets. Notes emails wait until the mente
 ## Install as an app
 
 Open your course link, then choose **Install app** in Chrome or Edge, or **Share > Add to Home Screen** on iPhone. The installed app opens on that course, and shows the last saved sessions when offline.
+
+## v2: accounts and saved work (`/v2/`)
+
+Google sign-in, saved submissions, progress and feedback. It stays a preview without accounts until these are set in Vercel:
+
+- `GOOGLE_CLIENT_ID`: an OAuth web client with the site as an authorised JavaScript origin.
+- `DATABASE_URL`: a Neon Postgres database (tables are created on first use).
+- `MENTEES`: `email:courseFolderId`, comma separated.
+- `MENTOR_EMAIL`: optional; defaults to `GOOGLE_CALENDAR_ID`.
+
+Roles come from these settings and are checked on the server for saved work. The course listing itself (`/api/course`) stays open while the first version of the app is in use.

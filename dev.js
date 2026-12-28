@@ -1,4 +1,6 @@
 // Local server: static files from public/ plus the API function. `npm run dev`
+import * as auth from './api/auth.js';
+import * as work from './api/work.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -15,6 +17,14 @@ createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
   if (pathname === '/api/course') {
     const reply = await GET({ url: req.url });
+    res.writeHead(reply.status, Object.fromEntries(reply.headers));
+    return res.end(await reply.text());
+  }
+  const account = { '/api/auth': auth, '/api/work': work }[pathname];
+  if (account?.[req.method]) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const reply = await account[req.method](new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }));
     res.writeHead(reply.status, Object.fromEntries(reply.headers));
     return res.end(await reply.text());
   }

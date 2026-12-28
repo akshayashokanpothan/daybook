@@ -2,6 +2,7 @@
 import COURSES from '../courses.js';
 import { showSplash, splashSeen, hideSplash } from '../splash.js';
 import { pixel } from './pixel.js';
+import { call, googleButton, session, signOut, store as keep, syncMentee } from './account.js';
 
 const SAMPLE = 'sample';
 
@@ -138,14 +139,21 @@ function countdownHtml(due, given) {
 }
 setInterval(() => main.querySelectorAll('[data-due]').forEach((el) => (el.innerHTML = countdownHtml(el.dataset.due, el.dataset.given))), 15_000);
 
+const feedbackHtml = (sent) => (!sent?.feedback ? '' : `<div class="feedback"><p class="kick">${mentor() ? 'Your feedback' : 'Feedback from Akshay'}</p><p>${esc(sent.feedback)}</p>
+    <small>${sent.verdict === 'complete' ? 'Marked complete' : 'Changes asked'} · ${esc(stamp(sent.reviewed))}</small></div>`);
+
 function handInHtml({ id }, ready, sent) {
+  if (mentor()) {
+    return sent ? `<div class="sent"><p><strong>Submitted</strong> ${esc(stamp(sent.at))}</p><a href="${esc(sent.url)}" target="_blank" rel="noopener">${esc(sent.url)}${NEW_TAB}</a></div>${feedbackHtml(sent)}
+      <button class="btn primary wide" type="button" data-review="${esc(id)}">Give feedback</button>` : '<p class="note">Not submitted yet.</p>';
+  }
   const form = `<form class="handin" data-handin="${esc(id)}" novalidate hidden>
       <label for="url-${esc(id)}">Link to your work</label>
       <input id="url-${esc(id)}" type="url" inputmode="url" autocomplete="off" placeholder="https://www.figma.com/…" aria-describedby="err-${esc(id)}">
       <p class="err" id="err-${esc(id)}" role="alert"></p>
       <button class="btn primary wide">${SEND}Send to Akshay</button></form>`;
   if (!sent) return `<button class="btn wide${ready ? ' primary' : ''}" type="button" data-open="${esc(id)}">${SEND}Submit work</button>${form}`;
-  return `<div class="sent"><p><strong>Sent to Akshay</strong> ${esc(stamp(sent.at))}</p><a href="${esc(sent.url)}" target="_blank" rel="noopener">${esc(sent.url)}${NEW_TAB}</a></div>
+  return `<div class="sent"><p><strong>Sent to Akshay</strong> ${esc(stamp(sent.at))}</p><a href="${esc(sent.url)}" target="_blank" rel="noopener">${esc(sent.url)}${NEW_TAB}</a></div>${feedbackHtml(sent)}
     <button class="btn wide" type="button" data-open="${esc(id)}">Send a new link</button>${form}`;
 }
 
@@ -230,8 +238,8 @@ async function handIn(form) {
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    const res = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ folder: course.id, id, url }) });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
+    if (me) await call('/api/work', { action: 'submit', assignment: id, url });
+    else await call('/api/submit', { folder: course.id, id, url });
     store.set(subKey(course.id), { ...store.get(subKey(course.id), {}), [id]: { url, at: new Date().toISOString() } });
     toast('Sent to Akshay.');
     renderHome('assignments');
@@ -311,7 +319,75 @@ function upNextHtml() {
   return rows.length ? `<h2 class="label">Up next</h2><ul class="list">${rows.join('')}</ul>` : '';
 }
 
+// Set when signed in: { role, name, picture, course | mentees }.
+let me = null;
+let clientId = null;
+let team = []; // The mentor's view of each mentee's saved work.
+const mentor = () => me?.role === 'mentor';
+
+const face = (person) => `<img class="face" src="${esc(person?.picture || '/avatar.svg')}" alt="" referrerpolicy="no-referrer">`;
+
+function reviewHtml() {
+  setHead('Review', today());
+  const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
+  return `<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
+    ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
+      <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
+    <h2 class="label">Mentees</h2><ul class="list">${team.map((m) => `<li><button type="button" class="item who" data-view="${esc(m.email)}">${face(m)}<span><b>${esc(m.name)}</b><small>${m.submissions.length} submitted · ${m.progress.done?.length ?? 0} sessions completed</small></span>${OUT}</button></li>`).join('')}</ul>`;
+}
+
+const menteeFor = (folder) => me.mentees.find((m) => m.course === folder) ?? me.mentees[0];
+
+async function loadTeam() {
+  // Names and photos came with the sign-in.
+  team = (await call('/api/work')).mentees.map((m) => ({ ...me.mentees.find((x) => x.email === m.email), ...m }));
+  team.forEach((m) => keep(m.course, m));
+}
+
+function openReview(assignment, email) {
+  const mentee = team.find((m) => (email ? m.email === email : m.course === course?.id));
+  const item = mentee?.submissions.find((s) => s.assignment === assignment);
+  if (!item) return;
+  $('review').dataset.id = item.id;
+  $('review-meta').textContent = `${mentee.name} · submitted ${stamp(item.at)}`;
+  $('review-title').textContent = item.name ?? 'Assignment';
+  $('review-link').href = item.url;
+  $('review-text').value = item.feedback ?? '';
+  $('review-error').textContent = '';
+  $('review').querySelector(`[value="${item.verdict ?? 'changes'}"]`).checked = true;
+  $('review').showModal();
+}
+
+async function sendFeedback(button) {
+  const feedback = $('review-text').value.trim();
+  if (!feedback) return ($('review-error').textContent = 'Write a note first.');
+  button.disabled = true;
+  try {
+    const { mailed } = await call('/api/work', { action: 'feedback', id: Number($('review').dataset.id), feedback, verdict: $('review').querySelector('[name="verdict"]:checked').value });
+    await loadTeam();
+    $('review').close();
+    toast(mailed ? 'Feedback sent.' : 'Saved. The email did not send.');
+    route();
+  } catch {
+    $('review-error').textContent = 'That did not save. Try again.';
+  }
+  button.disabled = false;
+}
+
+function renderSignIn() {
+  document.title = 'Sign in | Daybook';
+  setHead('Daybook', 'A little better, every day.');
+  $('tabs').hidden = true;
+  $('profile').hidden = true;
+  $('find').hidden = true;
+  $('foot').textContent = '';
+  main.innerHTML = `<div class="signin"><img src="/logo.svg" alt="" width="96" height="72"><div id="google"></div>
+    <p class="err" id="signin-error" role="alert"></p><p class="note">Only people Akshay has added can open it.</p></div>`;
+  googleButton($('google'), clientId, (code) => ($('signin-error').textContent = code === 'not_invited' ? 'This account is not on Daybook. Ask Akshay to add you.' : 'Could not sign in. Try again.'));
+}
+
 function homeHtml(track) {
+  if (mentor()) return reviewHtml();
   setHead('Today', today());
   return track ? monthHtml() + latestHtml(track) + upNextHtml() : NONE + upNextHtml();
 }
@@ -454,8 +530,10 @@ function renderProfile() {
   $('tabs').hidden = true;
   $('profile').hidden = true;
   setHead('Profile', today());
-  main.innerHTML = `<div class="setup profile"><img src="/avatar.svg" alt="" width="110" height="110"><h2>Coming soon.</h2><p>Your profile page is on the way.</p>
-    <div class="row"><a class="btn" href="#">Back to Daybook</a></div></div>`;
+  main.innerHTML = me ? `<div class="profile">${face(me)}<h2>${esc(me.name)}</h2><p>${esc(me.email)}</p>
+      <ul class="list"><li class="item"><span><b>Role</b><small>${mentor() ? 'Mentor' : 'Mentee'}</small></span></li></ul>
+      <button class="btn wide" type="button" data-signout>Sign out</button></div>`
+    : `<div class="profile">${face()}<h2>Preview.</h2><p>Sign-in is not switched on yet.</p><a class="btn wide" href="#">Back to Daybook</a></div>`;
 }
 
 function renderSetup() {
@@ -496,7 +574,7 @@ async function load(id) {
 
 function paint(page, trackId) {
   $('brand').href = link(course.id);
-  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}<a href="#setup">Use another folder</a>`;
+  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}${me ? '' : '<a href="#setup">Use another folder</a>'}`;
   renderHome(page, trackId);
   $('profile').hidden = false;
   $('find').hidden = false;
@@ -504,6 +582,7 @@ function paint(page, trackId) {
 }
 
 async function route({ force = false } = {}) {
+  if (clientId && !me) return (hideSplash(), renderSignIn());
   let [folder, trackId] = readHash();
   // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
   const page = PAGES[folder] ? folder : trackId ? 'sessions' : '';
@@ -513,7 +592,9 @@ async function route({ force = false } = {}) {
     markJoin();
     return renderProfile();
   }
-  const id = asFolder(folder) || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
+  // A mentee only ever opens their own course; the mentor opens a mentee's.
+  const id = me ? (mentor() ? menteeFor(asFolder(folder) || course?.id).course : me.course)
+    : asFolder(folder) || course?.id || store.get('last', '') || document.documentElement.dataset.start || 'setup';
   if (id === 'setup') {
     course = null;
     $('brand').href = '#setup';
@@ -565,14 +646,14 @@ async function route({ force = false } = {}) {
     await splashSeen();
     const [first, nowTrack] = readHash();
     const nowFolder = PAGES[first] ? '' : asFolder(first);
-    if ((nowFolder || id) !== id) return;
+    if (!me && (nowFolder || id) !== id) return;
     course = fresh;
     if (JSON.stringify(fresh) !== before) draw(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
     hideSplash();
   } catch (error) {
     await splashSeen();
     const [now] = readHash();
-    if ((PAGES[now] ? id : asFolder(now) || id) !== id) return;
+    if (!me && (PAGES[now] ? id : asFolder(now) || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
     if (!course || fault || error === 'not_shared') {
@@ -608,6 +689,7 @@ function toggle(key, value, on) {
   const set = ticks(key);
   if (on) set.add(value); else set.delete(value);
   store.set(key, [...set]);
+  if (me) call('/api/work', { action: 'progress', kind: key.split(':')[0], key: value, on }).catch(() => toast('Saved on this phone only. Check your connection.'));
 }
 
 // A step was ticked: redraw its bar and count, and offer Submit once all are done.
@@ -622,6 +704,11 @@ function tick(box) {
 }
 
 document.addEventListener('change', ({ target }) => {
+  if (target.name === 'verdict') return;
+  if (mentor() && target.type === 'checkbox') {
+    target.checked = !target.checked;
+    return toast('Only your mentee can tick this.');
+  }
   if (target.dataset.step) return tick(target);
   if (target.dataset.todo) {
     toggle(todoKey(course.id), target.dataset.todo, target.checked);
@@ -652,10 +739,17 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-signout]');
   if (!hit) return;
   event.preventDefault();
-  if (hit.dataset.locked) {
+  if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
+  else if (hit.dataset.view) {
+    course = null;
+    const { course: folder } = team.find((m) => m.email === hit.dataset.view);
+    me.mentees.sort((a, b) => (b.course === folder) - (a.course === folder));
+    location.hash = 'sessions';
+  } else if ('signout' in hit.dataset) signOut();
+  else if (hit.dataset.locked) {
     toast(`Assignment ${hit.dataset.locked} is not assigned yet.`);
   } else if (hit.dataset.pick) {
     pickedTask = hit.dataset.pick;
@@ -683,7 +777,21 @@ window.addEventListener('hashchange', (event) => {
 });
 
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
-if (['tabs', 'join', 'join-for', 'profile', 'subtitle', 'find', 'search'].every($)) route();
+$('review-send').addEventListener('click', ({ currentTarget }) => sendFeedback(currentTarget));
+$('review-close').addEventListener('click', () => $('review').close());
+
+async function start() {
+  const state = await session();
+  clientId = state.clientId;
+  me = state.user;
+  if (me) {
+    $('profile').querySelector('img').src = me.picture || '/avatar.svg';
+    await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
+  }
+  route();
+}
+
+if (['tabs', 'join', 'join-for', 'profile', 'subtitle', 'find', 'search', 'review'].every($)) start();
 else if (!sessionStorage.getItem('healed2')) {
   sessionStorage.setItem('healed2', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
