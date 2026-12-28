@@ -360,8 +360,8 @@ const PROBLEMS = {
   unknown: ['The sessions could not be loaded', 'Check your connection, then try again.'],
 };
 
-function renderProblem(code) {
-  const [title, help] = PROBLEMS[code] ?? PROBLEMS.unknown;
+function renderProblem(code, detail = '') {
+  const [title, help] = code === 'broken' ? ['Daybook could not show this page', `Send Akshay a screenshot of this: ${esc(detail)}`] : PROBLEMS[code] ?? PROBLEMS.unknown;
   document.title = `${title} | Daybook`;
   $('tabs').hidden = true;
   main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
@@ -398,12 +398,15 @@ export function folderId(text) {
 let course = null;
 let fetchedAt = 0;
 
+const savedKey = (id) => `course2:${id}`;
+const forget = (id) => { try { localStorage.removeItem(savedKey(id)); } catch { /* private mode */ } };
+
 async function load(id) {
   if (id === SAMPLE) return (await import('./sample.js')).default;
   const res = await fetch(`/api/course?folder=${encodeURIComponent(id)}`);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw body.error ?? 'unknown';
-  store.set(`course:${id}`, body);
+  store.set(savedKey(id), body);
   store.set('last', id);
   return body;
 }
@@ -440,13 +443,27 @@ async function route({ force = false } = {}) {
   const manifest = id === SAMPLE || id === 'setup' ? 'api/manifest' : `api/manifest?folder=${encodeURIComponent(id)}`;
   if ($('manifest').getAttribute('href') !== manifest) $('manifest').setAttribute('href', manifest);
   if (course?.id !== id) {
-    course = id === SAMPLE ? null : store.get(`course:${id}`, null);
+    course = id === SAMPLE ? null : store.get(savedKey(id), null);
     fetchedAt = 0;
   }
+  // If a page cannot be drawn, say why instead of leaving it blank.
+  let fault = '';
+  const draw = (...args) => {
+    try { paint(...args); } catch (error) { console.error(error); fault = String(error?.message ?? error); throw error; }
+  };
   if (course) {
-    paint(page, trackId);
-    hideSplash();
-  } else {
+    try {
+      draw(page, trackId);
+      hideSplash();
+    } catch {
+      // Most likely a bad saved copy: drop it and fetch again.
+      forget(id);
+      course = null;
+      fetchedAt = 0;
+      fault = '';
+    }
+  }
+  if (!course) {
     main.innerHTML = '';
     $('tabs').hidden = true;
     $('profile').hidden = true;
@@ -465,7 +482,7 @@ async function route({ force = false } = {}) {
     const nowFolder = PAGES[first] ? '' : asFolder(first);
     if ((nowFolder || id) !== id) return;
     course = fresh;
-    if (JSON.stringify(fresh) !== before) paint(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
+    if (JSON.stringify(fresh) !== before) draw(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
     hideSplash();
   } catch (error) {
     await splashSeen();
@@ -473,12 +490,12 @@ async function route({ force = false } = {}) {
     if ((PAGES[now] ? id : asFolder(now) || id) !== id) return;
     fetchedAt = 0;
     // A folder that is no longer shared must not keep showing from the saved copy.
-    if (!course || error === 'not_shared') {
+    if (!course || fault || error === 'not_shared') {
       course = null;
-      try { localStorage.removeItem(`course:${id}`); } catch { /* private mode */ }
+      forget(id);
       markJoin();
       $('profile').hidden = true;
-      renderProblem(typeof error === 'string' ? error : 'unknown');
+      renderProblem(fault ? 'broken' : typeof error === 'string' ? error : 'unknown', fault);
       hideSplash();
     }
   }
