@@ -486,7 +486,7 @@ function sessionHtml(track, day, done) {
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${esc(dayTitle(day))}</h3>${detail ? `<p>${detail}</p>` : ''}
-      <div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}${others.map((f) => `<a class="btn small" ${openAttrs(f)}>${esc(f.name)}${NEW_TAB}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}${others.map((f) => `<a class="btn small file" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     <label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>
   </li>`;
 }
@@ -785,6 +785,7 @@ async function start() {
   clientId = state.clientId;
   me = state.user;
   if (me) {
+    try { localStorage.setItem('v2', '1'); } catch { /* private mode */ } // The plain address now opens this version.
     $('profile').querySelector('img').src = me.picture || '/avatar.svg';
     await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   }

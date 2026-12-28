@@ -35,10 +35,13 @@ main { flex: 1; padding-bottom: var(--db-space-8); outline: 0; }
 .avatar img { display: block; width: 100%; height: 100%; }
 .round[hidden], .avatar[hidden] { display: none; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border: 1px solid var(--db-border); border-radius: var(--db-radius-pill); background: var(--db-surface); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border: 1px solid var(--db-border); border-radius: var(--db-radius-pill); background: var(--db-surface); font-size: 14px; font-weight: 600; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
 .btn:hover { border-color: var(--db-text); }
 .btn.primary { border-color: var(--db-text); background: var(--db-text); color: #fff; }
-.btn.small { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.btn.small { min-height: 34px; padding: 4px 14px; font-size: 13px; line-height: 1.35; }
+/* A named file fills the row and wraps inside its own shape. */
+.btn.file { flex: 1 0 100%; justify-content: space-between; min-height: 44px; padding: 8px 16px; border-radius: 16px; text-align: left; }
+.btn.file svg { flex: none; }
 .btn.soon { border-style: dashed; background: none; color: var(--db-slate); font-weight: 500; cursor: default; }
 .btn.wide { width: 100%; min-height: 50px; margin-top: 14px; }
 .btn[hidden] { display: none; }
@@ -199,3 +202,5 @@ body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-b
 .verdict input:checked + .chip { border-color: var(--db-text); background: var(--db-text); color: #fff; }
 .verdict input:focus-visible + .chip { outline: 3px solid var(--db-cobalt); outline-offset: 2px; }
 .sheet .err { color: var(--db-danger); font-size: 14px; }
+.title .btn { flex: none; }
+.heading h1 { font-size: clamp(27px, 8.4vw, 32px); }
