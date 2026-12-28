@@ -1,6 +1,7 @@
 // The chat screens. New messages are fetched every few seconds while a chat is open.
 import { call } from './account.js';
 import { notifyHtml } from './push.js';
+import { playSound, unlockSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -125,8 +126,19 @@ function draw(chat, messages, follow) {
 
 async function refresh(chat, follow) {
   const { messages } = await call(`/api/chat?open=${encodeURIComponent(chat.course)}`);
-  if (open === chat) draw(chat, messages, follow);
+  if (open !== chat) return;
+  hear(chat, messages);
+  draw(chat, messages, follow);
 }
+
+// A sound for anything from the other side that was not there a moment ago.
+function hear(chat, messages) {
+  const newest = messages.reduce((top, m) => (m.mine ? top : Math.max(top, m.id)), 0);
+  if (chat.heard !== undefined && newest > chat.heard) playSound('received');
+  chat.heard = Math.max(newest, chat.heard ?? 0);
+}
+
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { if (open) unlockSound(); });
 
 // Shows or hides the reactions of one message.
 function pick(chat, id) {
@@ -177,6 +189,7 @@ document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && 
 async function showThread(main, me, course, toast) {
   const mentor = me.role === 'mentor';
   const chat = (open = { course, last: null });
+  if (navigator.userActivation?.hasBeenActive) unlockSound();
   let other = mentor ? me.mentees.find((m) => m.course === course) : { name: 'Akshay' };
   document.title = 'Chat | Daybook';
   document.body.classList.add('chatting');
@@ -222,6 +235,7 @@ async function showThread(main, me, course, toast) {
     button.disabled = true;
     try {
       await call('/api/chat', { course, body: button.textContent });
+      playSound('sent');
       await refresh(chat, true);
     } catch {
       toast('That did not send. Try again.');
@@ -259,6 +273,7 @@ async function showThread(main, me, course, toast) {
         choose(null);
       }
       if (body) await call('/api/chat', { course, body, about });
+      playSound('sent');
       box.value = '';
       $('about').value = '';
       mark();
@@ -281,6 +296,7 @@ async function showThread(main, me, course, toast) {
       $('about').insertAdjacentHTML('beforeend', data.assignments.map((a) => `<option value="${a.number}">${pad(a.number)} · ${esc(a.name)}</option>`).join(''));
       $('pick').hidden = false;
     }
+    hear(chat, data.messages);
     draw(chat, data.messages, true);
     checkUnread(true);
   } catch {
