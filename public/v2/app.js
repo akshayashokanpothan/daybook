@@ -4,6 +4,7 @@ import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, showChat } from './chat.js';
+import { enablePush, notifyHtml, syncPush } from './push.js';
 
 const SAMPLE = 'sample';
 
@@ -553,6 +554,7 @@ function renderProfile() {
   setHead('Profile', today());
   main.innerHTML = me ? `<div class="profile">${face(me)}<h2>${esc(me.name)}</h2><p>${esc(me.email)}</p>
       <ul class="list"><li class="item"><span><b>Role</b><small>${mentor() ? 'Mentor' : 'Mentee'}</small></span></li></ul>
+      ${notifyHtml({ always: true })}
       <button class="btn wide" type="button" data-signout>Sign out</button></div>`
     : `<div class="profile">${face()}<h2>Preview.</h2><p>Sign-in is not switched on yet.</p><a class="btn wide" href="#">Back to Daybook</a></div>`;
 }
@@ -770,7 +772,7 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-signout]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-signout], [data-notify]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
@@ -780,6 +782,13 @@ document.addEventListener('click', (event) => {
     me.mentees.sort((a, b) => (b.course === folder) - (a.course === folder));
     location.hash = 'sessions';
   } else if ('signout' in hit.dataset) signOut();
+  else if ('notify' in hit.dataset) {
+    const line = hit.closest('.notify');
+    enablePush().then((state) => {
+      if (state === 'on') toast('Notifications are on.');
+      line.outerHTML = notifyHtml({ always: readHash()[0] === 'profile' });
+    }, () => toast('Notifications could not be turned on. Try again.'));
+  }
   else if (hit.dataset.locked) {
     toast(`Assignment ${hit.dataset.locked} is not assigned yet.`);
   } else if (hit.dataset.pick) {
@@ -842,6 +851,7 @@ async function start() {
     return route();
   }
   signedIn(state.user);
+  syncPush();
   if (!last) route();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;

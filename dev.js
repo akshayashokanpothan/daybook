@@ -2,6 +2,7 @@
 import * as chat from './api/chat.js';
 import * as auth from './api/auth.js';
 import * as work from './api/work.js';
+import * as push from './api/push.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -21,7 +22,7 @@ createServer(async (req, res) => {
     res.writeHead(reply.status, Object.fromEntries(reply.headers));
     return res.end(await reply.text());
   }
-  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat }[pathname];
+  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat, '/api/push': push }[pathname];
   if (account?.[req.method]) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);

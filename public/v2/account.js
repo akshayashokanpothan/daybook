@@ -73,6 +73,8 @@ export async function syncMentee(user) {
 }
 
 export async function signOut() {
+  // Stop this phone getting the next person's messages.
+  await import('./push.js').then((push) => push.disablePush()).catch(() => {});
   await call('/api/auth', undefined, 'DELETE').catch(() => {});
   Object.keys(localStorage).filter((key) => /^(me$|merged:|sub:|steps:|done:|todo:|course2:|last$)/.test(key)).forEach((key) => localStorage.removeItem(key));
   location.hash = '';

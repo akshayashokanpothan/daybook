@@ -278,3 +278,10 @@ body:has(.tabs:not([hidden]) .call:not([hidden])) .toast { bottom: calc(146px + 
 .btn.primary, .chip[aria-pressed="true"], .verdict input:checked + .chip, .msg.me p, .pick.on { border-color: transparent; background: rgb(96 165 250 / .5); color: var(--db-text); }
 .btn.primary:hover { border-color: var(--db-cobalt); }
 .msg.me .about { color: var(--cobalt-deep); }
+
+/* Message status: one tick sent, two received, two blue seen */
+.ticks { display: inline-block; margin-left: 5px; vertical-align: -1px; color: #6B7080; }
+.ticks svg { display: inline-block; }
+.ticks.is-seen { color: var(--db-cobalt); }
+.notify { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; padding: 10px 10px 10px 16px; border-radius: 18px; background: var(--db-surface-muted); font-size: 14px; }
+.notify .btn { flex: none; }
