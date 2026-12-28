@@ -2,6 +2,8 @@
 <html lang="en" data-theme="light" data-start="1l8W1itd-X3dGFK3ondiODCdvU-EQ723t">
 <head>
 <meta charset="utf-8">
+<!-- Anyone who has switched goes to v2 before this page paints, so the old screen never flashes. -->
+<script>try { if (localStorage.getItem('v2')) location.replace('/v2/' + location.hash); } catch (e) {}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daybook</title>
 <meta name="claude:search" content="Daybook is a light companion for one-on-one product design mentorship. It lists UX and UI sessions day by day from a Google Drive folder, links each day's notes and slide deck, and lets a mentee mark sessions as completed.">
