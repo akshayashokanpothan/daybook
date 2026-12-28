@@ -95,8 +95,14 @@ async function showThread(main, me, course, toast) {
       <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" hidden>
       <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach a file</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
-  const grow = () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 130)}px`; };
+  const grow = () => {
+    // Once there is text, the tag and file buttons make room for it.
+    $('composer').classList.toggle('typing', box.value !== '');
+    box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 130)}px`;
+  };
   box.addEventListener('input', grow);
+  // The box is wider once the buttons have gone, so measure its height again.
+  box.addEventListener('transitionend', grow);
   // The round button shows the chosen assignment's number.
   const mark = () => {
     const number = $('about').value;

@@ -309,3 +309,9 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .picked-file button { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #475069; cursor: pointer; }
 .msg a.filecard { text-decoration: none; }
 .chatting .toast { bottom: 90px; }
+/* The buttons beside the message fold away while typing. A chosen tag stays in view. */
+.write .pick, .write .clip { overflow: hidden; transition: width .22s ease, margin .22s ease, opacity .18s ease, scale .22s ease, visibility .22s; }
+.typing .write .pick:not(.on), .typing .write .clip { width: 0; padding: 0; margin-right: -8px; opacity: 0; scale: .6; visibility: hidden; }
+.write textarea { transition: padding .22s ease; }
+.typing .write .pick:not(.on) ~ textarea { padding-left: 13px; }
+@media (prefers-reduced-motion: reduce) { .write .pick, .write .clip, .write textarea { transition: none; } }
