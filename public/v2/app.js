@@ -258,7 +258,8 @@ function renderHome(page, trackId) {
   const track = course.tracks.find((t) => t.id === (trackId ?? shownTrack)) ?? course.tracks[0];
   shownTrack = track?.id;
   document.title = PAGES[page] ? `${PAGES[page]} | Daybook` : 'Daybook';
-  if (page === 'todo') main.innerHTML = todoHtml();
+  if (mentor()) main.innerHTML = page === 'mentee' ? menteeHtml() : page === 'mentees' ? menteesHtml() : reviewHtml();
+  else if (page === 'todo') main.innerHTML = todoHtml();
   else if (page === 'assignments') {
     main.innerHTML = assignmentsHtml();
     showPicked();
@@ -266,7 +267,7 @@ function renderHome(page, trackId) {
   else main.innerHTML = homeHtml(track);
   showCall();
   $('tabs').hidden = false;
-  $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page === 'mentee' ? 'mentees' : page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
 
 const NONE = '<p class="next">No sessions yet. Folders named “Day 1”, “Day 2” and so on will show up here.</p>';
@@ -352,10 +353,69 @@ function reviewHtml() {
   setHead('Review', today());
   if (teamLoading) return `<p class="note" role="status">Loading your mentees' work.</p>${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
+  const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
   return `<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
-    ${callsHtml()}<h2 class="label">Mentees</h2><ul class="list">${team.map((m) => `<li><button type="button" class="item who" data-view="${esc(m.email)}">${face(m)}<span><b>${esc(m.name)}</b><small>${m.submissions.length} submitted · ${m.progress.done?.length ?? 0} sessions completed</small></span>${OUT}</button></li>`).join('')}</ul>`;
+    ${pending.length ? `<h2 class="label">Still pending</h2><ul class="list">${pending.map((t) => row(pad(t.number), t.name, `${t.mentee.name} · ${t.due ? `due ${stamp(t.due)}` : 'open'}`, `href="${link('mentees', t.mentee.course)}"`, t.due && Date.parse(t.due) - Date.now() < SOON)).join('')}</ul>` : ''}
+    ${callsHtml()}`;
+}
+
+// When a mentee last opened Daybook.
+function lastOpened(iso) {
+  if (!iso) return 'Not signed in yet';
+  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
+  if (minutes < 2) return 'Active just now';
+  if (minutes < 60) return `Active ${minutes} min ago`;
+  if (minutes < 24 * 60) return `Active ${Math.floor(minutes / 60)} h ago`;
+  return `Active ${stamp(iso)}`;
+}
+
+function menteesHtml() {
+  setHead('Mentees', today());
+  if (teamLoading) return '<p class="note" role="status">Loading your mentees.</p>';
+  return `<ul class="list">${team.map((m) => `<li><a class="item who" href="${link('mentees', m.course)}">${face(m)}<span><b>${esc(m.name)}</b><small>${esc(lastOpened(m.seen))} · ${m.progress.done?.length ?? 0} ${m.progress.done?.length === 1 ? 'session' : 'sessions'} completed</small></span>${OUT}</a></li>`).join('')}</ul>`;
+}
+
+const state = (done) => `<b class="tag ${done ? 'ok' : 'no'}">${done ? 'Done' : 'Not yet'}</b>`;
+
+// One mentee's course as they have left it. Nothing here can be ticked.
+function menteeHtml() {
+  const member = team.find((m) => m.course === course.id);
+  const name = member?.name ?? menteeFor(course.id).name;
+  setHead(name, teamLoading ? today() : lastOpened(member?.seen));
+  if (teamLoading) return '<p class="note" role="status">Loading their work.</p>';
+  const tasks = [...(course.assignments ?? [])].sort((a, b) => a.number - b.number);
+  const assignments = tasks.map((task) => {
+    const sent = member?.submissions.find((s) => s.assignment === task.id);
+    const note = sent ? `Submitted ${stamp(sent.at)}${sent.feedback ? ' · reviewed' : ''}` : task.due ? `Due ${stamp(task.due)}` : 'Open';
+    const inner = `<em>${pad(task.number)}</em><span><b>${esc(task.name)}</b><small${!sent && statusOf(task) !== 'open' ? ' class="urgent"' : ''}>${esc(note)}</small></span>`;
+    return sent ? `<li><button type="button" class="item who" data-review="${esc(task.id)}" data-mentee="${esc(member.email)}">${inner}<b class="tag blue">${sent.feedback ? 'Edit' : 'Review'}</b></button></li>`
+      : `<li><div class="item">${inner}</div></li>`;
+  }).join('');
+  const done = ticks(todoKey(course.id));
+  const todos = (course.todos ?? []).map((todo) => `<h2 class="label">${esc(todo.name)}</h2><ul class="list">${todoItems(todo).items.map((item) => `<li><div class="item"><span><b>${esc(item.text)}</b></span>${state(done.has(item.key))}</div></li>`).join('')}</ul>`).join('');
+  const held = doneSet(course.id);
+  const sessions = course.tracks.map((track) => `<section class="panel">${progressHtml(track, describe(track).title)}</section>
+    <ol class="list sessions">${track.days.filter((day) => day.files.length).reverse().map((day) => {
+    const { notes, slides } = sortFiles(day);
+    const chip = (file, text) => (file ? `<a class="btn small" ${openAttrs(file)}>${text}${NEW_TAB}</a>` : '');
+    return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides')}${chip(notes, 'Notes')}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
+  }).join('')}</ol>`).join('');
+  return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
+    ${assignments ? `<h2 class="label">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
+}
+
+// The mentor's navbar: Review, Mentees and Chats.
+function mentorNav() {
+  const tabs = $('tabs');
+  if (tabs.classList.contains('mentor')) return;
+  tabs.classList.add('mentor');
+  const nav = tabs.querySelector('nav');
+  const icon = (paths) => `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const review = nav.querySelector('[data-page="assignments"] svg').outerHTML;
+  nav.innerHTML = `<a href="#" data-page="home">${review}<span>Review</span></a>
+    <a href="#mentees" data-page="mentees">${icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />')}<span>Mentees</span></a>`;
 }
 
 const menteeFor = (folder) => me.mentees.find((m) => m.course === folder) ?? me.mentees[0];
@@ -409,12 +469,12 @@ function renderSignIn() {
 }
 
 function homeHtml(track) {
-  if (mentor()) return reviewHtml();
   setHead('Today', today());
   return track ? monthHtml() + latestHtml(track) + upNextHtml() : NONE + upNextHtml();
 }
 
-function progressHtml(track) {
+// With a title, the block is headed by the course name and has no switcher.
+function progressHtml(track, title) {
   const { days } = describe(track);
   const done = doneSet(course.id);
   const count = track.days.filter((day) => done.has(`${track.id}/${day.key}`)).length;
@@ -423,8 +483,8 @@ function progressHtml(track) {
     const state = day && done.has(`${track.id}/${day.key}`) ? 'on' : day?.files.length ? 'held' : '';
     return `<i class="${state}"></i>`;
   }).join('');
-  const switcher = course.tracks.length < 2 ? '' : `<nav class="switch" aria-label="Courses">${course.tracks.map((t) => `<a href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>${esc(describe(t).title.replace(/ mentorship$/i, ''))}</a>`).join('')}</nav>`;
-  return `<div class="line"><span>Progress</span>${switcher}</div>${pixel(`${count}/${days}`, 7)}
+  const switcher = title || course.tracks.length < 2 ? '' : `<nav class="switch" aria-label="Courses">${course.tracks.map((t) => `<a href="${link(course.id, t.id)}"${t === track ? ' aria-current="true"' : ''}>${esc(describe(t).title.replace(/ mentorship$/i, ''))}</a>`).join('')}</nav>`;
+  return `<div class="line"><span>${esc(title ?? 'Progress')}</span>${switcher}</div>${pixel(`${count}/${days}`, 7)}
     <p class="sub">${count} of ${days} days completed</p><div class="blocks" aria-hidden="true">${blocks}</div>`;
 }
 
@@ -600,8 +660,14 @@ function paint(page, trackId) {
   $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}${me ? '' : '<a href="#setup">Use another folder</a>'}`;
   renderHome(page, trackId);
   $('profile').hidden = false;
-  $('find').hidden = false;
+  $('find').hidden = mentor();
 }
+
+// Which page an address means, which differs for the mentor.
+const pageFor = (first, second) => {
+  if (mentor()) return first === 'mentees' ? (second ? 'mentee' : 'mentees') : '';
+  return PAGES[first] ? first : second ? 'sessions' : '';
+};
 
 async function route({ force = false } = {}) {
   if (clientId && !me) return (hideSplash(), renderSignIn());
@@ -620,7 +686,9 @@ async function route({ force = false } = {}) {
     checkUnread();
   }
   // #folder is home, #folder/track is that course's sessions, and the tabs are #todo, #assignments, #sessions.
-  const page = PAGES[folder] ? folder : trackId ? 'sessions' : '';
+  const page = pageFor(folder, trackId);
+  // The mentor's pages name a mentee after the slash, if at all.
+  if (mentor() && folder !== 'profile') folder = folder === 'mentees' ? trackId ?? '' : '';
   if (PAGES[folder]) folder = '';
   if (folder === 'profile') {
     hideSplash();
@@ -681,7 +749,7 @@ async function route({ force = false } = {}) {
     if (me && first === 'chat') { course = fresh; return; } // The chat stays on screen.
     if (!me && (nowFolder || id) !== id) return;
     course = fresh;
-    if (JSON.stringify(fresh) !== before) draw(PAGES[first] ? first : nowTrack ? 'sessions' : '', nowTrack);
+    if (JSON.stringify(fresh) !== before) draw(pageFor(first, nowTrack), nowTrack);
     hideSplash();
   } catch (error) {
     await splashSeen();
@@ -829,6 +897,7 @@ function redraw() {
 function signedIn(user) {
   me = user;
   try { localStorage.setItem('v2', '1'); } catch { /* private mode */ } // The plain address now opens this version.
+  if (mentor()) mentorNav();
   $('profile').querySelector('img').src = me.picture || '/avatar.svg';
 }
 

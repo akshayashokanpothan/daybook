@@ -23,7 +23,10 @@ export async function GET(request) {
   if (!ready()) return json(200, { clientId: null, user: null });
   const email = sessionEmail(request);
   try {
-    return json(200, { clientId: process.env.GOOGLE_CLIENT_ID, user: email ? await profile(email) : null });
+    const user = email ? await profile(email) : null;
+    // Every time a mentee opens the app, so the mentor can see when they were last there.
+    if (user?.role === 'mentee') await query('UPDATE people SET seen_at = now() WHERE email = $1', [email]);
+    return json(200, { clientId: process.env.GOOGLE_CLIENT_ID, user });
   } catch (error) {
     console.error('auth', error.message);
     return json(502, { error: 'unknown' });

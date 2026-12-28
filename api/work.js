@@ -38,7 +38,9 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
     const all = await Promise.all(mentees().map(async (m) => {
       const [submissions, progress, tasks] = await Promise.all([latest(m.course), progressOf(m.course, m.email), assignments(m.course).catch(() => [])]);
       const names = Object.fromEntries(tasks.map((t) => [t.id, { name: t.name, number: t.number }]));
-      return { ...m, progress, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
+      const [person] = await query('SELECT seen_at FROM people WHERE email = $1', [m.email]);
+      const list = tasks.map(({ id, name, number, due }) => ({ id, name, number, due }));
+      return { ...m, progress, tasks: list, seen: person?.seen_at ?? null, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
     }));
     return json(200, { mentees: all });
   } catch (error) {

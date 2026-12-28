@@ -285,3 +285,12 @@ body:has(.tabs:not([hidden]) .call:not([hidden])) .toast { bottom: calc(146px + 
 .ticks.is-seen { color: var(--db-cobalt); }
 .notify { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; padding: 10px 10px 10px 16px; border-radius: 18px; background: var(--db-surface-muted); font-size: 14px; }
 .notify .btn { flex: none; }
+
+/* The mentor has two sections beside Chats */
+.tabs.mentor { grid-template-columns: 2fr 1fr; }
+.tabs.mentor nav { grid-template-columns: repeat(2, 1fr); }
+.tag.ok { background: #E7F6EC; color: #157038; }
+.tag.no { background: #F1F2F4; color: #6B7080; }
+.item > .tag { flex: none; margin-left: auto; font-weight: 600; }
+.session > .tag { flex: none; align-self: flex-start; font-size: 13px; font-weight: 600; }
+a.btn.wide { display: flex; margin-bottom: 4px; }
