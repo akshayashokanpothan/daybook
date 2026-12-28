@@ -256,3 +256,7 @@ body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-b
 .align i:nth-child(4) { width: 84%; --from: -18px; animation-delay: .24s; }
 @keyframes align { 0%, 100% { translate: var(--from) 0; } 40%, 70% { translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .align i { animation: none; } }
+/* Selected and main actions are filled with sky blue at half strength; their text stays dark. */
+.btn.primary, .chip[aria-pressed="true"], .tabs nav a[aria-current], .verdict input:checked + .chip, .msg.me p, .pick.on { border-color: transparent; background: rgb(96 165 250 / .5); color: var(--db-text); }
+.btn.primary:hover { border-color: var(--db-cobalt); }
+.msg.me .about { color: var(--cobalt-deep); }
