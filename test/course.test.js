@@ -37,6 +37,7 @@ test('names and sorts file types', () => {
   assert.equal(displayName('Deck v1.2.pptx'), 'Deck v1.2');
   assert.equal(kindOf(file('x', 'Day 6 (slides 1-6).pdf')), 'slides');
   assert.equal(kindOf(file('x', 'PDL C6 Notes.pdf')), 'notes');
+  assert.equal(kindOf(file('x', 'See the Screen - Assignment.pdf')), 'assignment');
   assert.equal(kindOf(file('x', 'call.mp4', 'video/mp4')), 'recording');
 });
 

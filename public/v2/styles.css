@@ -346,6 +346,10 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .search.popup .btn { min-height: 50px; border: 1px solid var(--db-border); background: var(--db-surface); font-weight: 600; }
 .search.popup .btn.primary { border-color: transparent; background: rgb(96 165 250 / .5); }
 
+.btn.k-assign { border-color: transparent; background: #FEF0D9; color: #92500A; }
+.btn.k-assign:hover { border-color: currentColor; }
+[data-theme="dark"] .btn.k-assign { background: #36290F; color: #F5C06A; }
+
 /* Naming a session */
 .rename { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .addname { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: #1D4ED8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

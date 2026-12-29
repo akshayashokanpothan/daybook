@@ -718,6 +718,12 @@ const fileIcon = (paths) => `<svg class="kind" width="15" height="15" viewBox="0
 const SLIDES_ICON = fileIcon('<rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4M8 20h8" />');
 const NOTES_ICON = fileIcon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M8 13h8M8 17h6" />');
 const PLAY_ICON = fileIcon('<polygon points="7 4 20 12 7 20" />');
+const ASSIGNMENT_ICON = fileIcon('<rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" />');
+// A file that is work to do stands apart from the day's reading.
+const fileRow = (f) => {
+  const task = f.kind === 'assignment';
+  return `<a class="btn small file ${task ? 'k-assign' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
+};
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
 // Videos to watch after a session, picked by course and date.
@@ -767,12 +773,12 @@ function findLatest(fallback) {
 function latestHtml(selected) {
   return findLatest(selected).map(({ track, day }, i) => {
     const label = dayLabel(day);
-    const { notes, slides } = sortFiles(day);
+    const { notes, slides, others } = sortFiles(day);
     const id = `latest-title-${i}`;
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}${watchHtml(track, day, label)}</div>
+    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}${watchHtml(track, day, label)}${others.filter((f) => f.kind === 'assignment').map(fileRow).join('')}</div>
   </section>`;
   }).join('');
 }
@@ -792,7 +798,7 @@ function sessionHtml(track, day, done) {
   return `<li class="session" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${title}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
-      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map((f) => `<a class="btn small file k-rest" ${openAttrs(f)}>${otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map(fileRow).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }
