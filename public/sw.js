@@ -1,6 +1,6 @@
 // Keeps the app opening without a connection. Always tries the network first, so updates show at once.
 // Sessions are not cached here: app.js keeps its own copy of the course.
-const CACHE = 'daybook-v22';
+const CACHE = 'daybook-v23';
 const SHELL = ['/', '/app.js', '/assignments.svg', '/avatar.svg', '/courses.js', '/favicon.svg', '/fonts/ibm-plex-mono-latin-500-normal.woff2', '/fonts/ibm-plex-mono-latin-600-normal.woff2', '/fonts/inter.woff2', '/logo.svg', '/sample.js', '/splash.js', '/styles.css', '/tokens.css'];
 
 self.addEventListener('install', (event) => {
@@ -18,6 +18,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  // Daybook's own player: the recording comes straight from the viewer's Drive, never through our server.
+  if (url.pathname.startsWith('/drive-video/')) return event.respondWith(driveVideo(event, url.pathname.slice('/drive-video/'.length)));
   // no-cache: the phone's own copy is checked with the server, so page and script stay the same version.
   event.respondWith(fetch(request, { cache: 'no-cache' }).then((response) => {
     if (response.ok) {
@@ -27,6 +29,45 @@ self.addEventListener('fetch', (event) => {
     return response;
   }).catch(async () => (await caches.match(request, { ignoreSearch: true })) ?? Response.error()));
 });
+
+const CHUNK = 8 * 1024 * 1024;
+const videos = new Map(); // id -> { size, type }
+
+const askPass = async (clientId) => {
+  const client = await self.clients.get(clientId);
+  if (!client) return null;
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), 3000);
+    channel.port1.onmessage = ({ data }) => { clearTimeout(timer); resolve(data); };
+    client.postMessage('drive-pass', [channel.port2]);
+  });
+};
+
+async function driveVideo(event, id) {
+  const token = await askPass(event.clientId);
+  if (!token) return new Response(null, { status: 401 });
+  const file = `https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true`;
+  const headers = { Authorization: `Bearer ${token}` };
+  let meta = videos.get(id);
+  if (!meta) {
+    const res = await fetch(`${file}&fields=size,mimeType`, { headers });
+    if (!res.ok) return new Response(null, { status: res.status });
+    const body = await res.json();
+    meta = { size: Number(body.size), type: body.mimeType };
+    videos.set(id, meta);
+  }
+  // Hand the video over in pieces, so seeking is quick and nothing large is held.
+  const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(event.request.headers.get('range') || '') || [];
+  const start = Number(from);
+  if (start >= meta.size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${meta.size}` } });
+  const end = Math.min(to ? Number(to) : meta.size - 1, start + CHUNK - 1, meta.size - 1);
+  const part = await fetch(`${file}&alt=media`, { headers: { ...headers, Range: `bytes=${start}-${end}` }, signal: event.request.signal });
+  if (part.status !== 206) return new Response(null, { status: part.ok ? 502 : part.status });
+  return new Response(part.body, { status: 206, headers: {
+    'Content-Type': meta.type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${meta.size}`, 'Accept-Ranges': 'bytes',
+  } });
+}
 
 // A new chat message: show it, and tell the server it has arrived so the sender sees two ticks.
 self.addEventListener('push', (event) => {

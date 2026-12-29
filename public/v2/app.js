@@ -5,6 +5,8 @@ import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, showChat } from './chat.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
+import { createPlayer } from './player.js';
+import * as own from './own.js';
 
 const SAMPLE = 'sample';
 
@@ -79,6 +81,37 @@ function listed(file, files) {
   return file.kind === 'assignment' ? [file.name, 'Assignment', ASSIGNMENT_ICON] : [file.name, 'File', NOTES_ICON];
 }
 
+// Daybook's player is with the mentor first, until it has proved itself on a real recording.
+const ownOffered = () => mentor() && clientId && clientId !== 'saved' && clientId !== 'offline';
+
+function playOwn(file, subtitle, problem) {
+  const id = file.id;
+  $('viewer-body').replaceChildren(createPlayer({
+    src: own.videoUrl(id), title: dayTitle(watching.day), subtitle,
+    onError: async () => {
+      const why = await own.whyNot(id);
+      if (!$('viewer-body').querySelector(`video[src$="${own.videoUrl(id)}"]`)) return;
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      own.forget();
+      showFile({ name: file.name, href: driveUrl(file), src: previewUrl(file) });
+      problem(why);
+    },
+  }));
+}
+
+function offerOwn(file, subtitle) {
+  const box = document.createElement('div');
+  box.className = 'own';
+  box.innerHTML = '<button class="btn wide" type="button">Play in Daybook player</button><p class="meta" role="status"></p>';
+  const [button, note] = box.children;
+  const problem = (why) => { note.textContent = why; button.hidden = false; };
+  const start = () => { button.hidden = true; note.textContent = ''; playOwn(file, subtitle, problem); };
+  button.addEventListener('click', () => (own.hasPass() ? start() : own.allow(clientId, me.email).then(() => { if (box.isConnected) start(); }, (error) => problem(error.message))));
+  $('viewer-info').prepend(box);
+  if (own.hasPass()) start();
+  else own.prepare();
+}
+
 function play(id) {
   const { track, day } = watching;
   const file = day.files.find((f) => f.id === id);
@@ -96,6 +129,10 @@ function play(id) {
     const on = f.id === id;
     return `<li><button type="button" data-play="${esc(f.id)}"${on ? ' aria-current="true"' : ''}><i>${icon}</i><span><b>${esc(name)}</b><small>${on ? (video ? 'Playing now' : 'Open now') : kind}</small></span></button></li>`;
   }).join('')}</ul>`;
+  if (video && ownOffered()) {
+    const part = recordingText(file, day.files).split(' · ')[1];
+    offerOwn(file, [dayLabel(day), day.date, part].filter(Boolean).join(' · '));
+  }
 }
 
 function openViewer({ href, dataset }) {
@@ -1208,7 +1245,7 @@ document.addEventListener('click', (event) => {
     const { course: folder } = team.find((m) => m.email === hit.dataset.view);
     me.mentees.sort((a, b) => (b.course === folder) - (a.course === folder));
     location.hash = 'sessions';
-  } else if ('signout' in hit.dataset) signOut();
+  } else if ('signout' in hit.dataset) { own.forget(); signOut(); }
   else if ('notify' in hit.dataset) {
     const line = hit.closest('.notify');
     enablePush().then((state) => {
