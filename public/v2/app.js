@@ -333,13 +333,16 @@ async function handIn(form) {
   }
 }
 
-let shownTrack; // Sessions keeps the course you were last reading.
+let shownTrack; // The course on screen.
+let chosenTrack; // Set once someone switches course; until then the one with the latest session opens.
 let filter = 'all';
 const PAGES = { todo: 'To do', assignments: 'Assignments', sessions: 'Sessions' };
 
 // Home is the dashboard; the other three tabs are pages of their own.
 function renderHome(page, trackId) {
-  const track = course.tracks.find((t) => t.id === (trackId ?? shownTrack)) ?? course.tracks[0];
+  const named = course.tracks.find((t) => t.id === trackId);
+  if (named) chosenTrack = named.id;
+  const track = named ?? course.tracks.find((t) => t.id === chosenTrack) ?? latestTrack();
   shownTrack = track?.id;
   document.title = PAGES[page] ? `${PAGES[page]} | Daybook` : 'Daybook';
   if (mentor()) main.innerHTML = page === 'mentee' ? menteeHtml() : page === 'mentees' ? menteesHtml() : page === 'sessions' ? mentorSessionsHtml(track) : reviewHtml();
@@ -361,6 +364,15 @@ const NONE = '<p class="next">No sessions yet. Folders named “Day 1”, “Day
 const datedDays = () => course.tracks
   .flatMap((track) => track.days.map((day) => ({ track, day, time: parseDate(day.date) })))
   .filter(({ time }) => time !== null);
+
+// A course's newest session that has happened and has files. Days prepared ahead do not count yet.
+const newestOf = (track) => track.days
+  .map((day) => ({ day, time: parseDate(day.date) }))
+  .filter(({ day, time }) => time !== null && time <= Date.now() && day.files.length)
+  .sort((a, b) => a.time - b.time)
+  .at(-1);
+// The course that met last. On the same date the first course wins.
+const latestTrack = () => course.tracks.reduce((best, track) => ((newestOf(track)?.time ?? -1) > (best ? newestOf(best)?.time ?? -1 : -2) ? track : best), undefined);
 
 // This month as dots: blue for a session day, pale when only one of notes or deck is up.
 function monthHtml() {
@@ -795,9 +807,10 @@ function sessionHtml(track, day, done) {
   const add = edit && !named ? `<button type="button" class="addname" ${edit}>${PEN}Add session name<span class="sr"> for ${label}</span></button>` : '';
   const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
 
-  return `<li class="session" id="day-${day.key}">
+  const newest = newestOf(track)?.day === day;
+  return `<li class="session${newest ? ' newest' : ''}" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
-    <div><h3><span class="sr">${label}: </span>${title}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
+    <div><h3><span class="sr">${label}: </span>${title}${newest ? ' <span class="newtag">Latest</span>' : ''}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
       <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map(fileRow).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;

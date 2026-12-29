@@ -350,6 +350,15 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .btn.k-assign:hover { border-color: currentColor; }
 [data-theme="dark"] .btn.k-assign { background: #36290F; color: #F5C06A; }
 
+/* The session that happened last */
+.list > li.session.newest { margin: 6px -10px; padding: 14px 10px; border: 1px solid #C9DBFF; border-radius: 22px; background: #EFF5FF; }
+.newest > em { background: var(--db-surface); }
+.newtag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--db-radius-pill); background: #2563EB; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.newest .btn.k-notes { background: #DBEAFE; }
+[data-theme="dark"] .list > li.session.newest { border-color: #31477F; background: #18213A; }
+[data-theme="dark"] .newest .btn.k-notes { background: #25396B; }
+[data-theme="dark"] .newest .btn.k-rest { background: #232B45; }
+
 /* Naming a session */
 .rename { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .addname { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: #1D4ED8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
