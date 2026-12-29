@@ -97,7 +97,8 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
       const [{ count }] = await query("SELECT count(*)::int AS count FROM submissions WHERE email = $1 AND at > now() - interval '10 minutes'", [user.email]);
       if (count >= 5) return json(429, { error: 'busy' });
       const [saved] = await query('INSERT INTO submissions (course, email, assignment, url) VALUES ($1, $2, $3, $4) RETURNING *', [user.course, user.email, task.id, link.href]);
-      const mailed = await mail({ to: process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID, subject: `Work submitted: ${task.name}`, lines: [`A link was submitted in Daybook for "${task.name}".`], link: link.href });
+      const mailed = await mail({ to: process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID, subject: `Work submitted: ${task.name}`, lines: [`A link was submitted in Daybook for "${task.name}".`], link: link.href,
+        card: { tag: 'Submitted', heading: 'Work is in', line: `A link was submitted for ${task.name}.`, rows: [[link.href, 'link']], button: 'Open the work' } });
       return json(200, { submission: saved, mailed });
     }
 
@@ -124,7 +125,8 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
         ON CONFLICT (course, assignment) DO UPDATE SET asked = $3, was = $4, reason = $5, status = 'asked' WHERE extensions.status <> 'asked'
         RETURNING asked, was, moved, reason, status`, [user.course, task.id, onDay(body.date, was).toISOString(), was, reason]);
       if (!saved) return json(409, { error: 'waiting' });
-      const mailed = await mail({ to: process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID, subject: `New date asked: ${task.name}`, lines: [`A new deadline was proposed for "${task.name}": ${nice(saved.asked)} IST.`, `Reason: ${reason}`], link: APP });
+      const mailed = await mail({ to: process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID, subject: `New date asked: ${task.name}`, lines: [`A new deadline was proposed for "${task.name}": ${nice(saved.asked)} IST.`, `Reason: ${reason}`], link: APP,
+        card: { tag: 'New date', heading: 'A new deadline was asked', line: `For ${task.name}.`, rows: [[`${nice(was)} IST`, 'old'], [`${nice(saved.asked)} IST`, 'big'], [`“${reason}”`]], button: 'Review request' } });
       return json(200, { extension: saved, mailed });
     }
 
@@ -138,7 +140,10 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
       const [saved] = await query('UPDATE extensions SET status = $3, moved = $4 WHERE course = $1 AND assignment = $2 RETURNING asked, was, moved, reason, status',
         [mentee.course, body.assignment, yes ? 'approved' : 'declined', moved]);
       const name = (await assignments(mentee.course).catch(() => [])).find((a) => a.id === body.assignment)?.name ?? 'your assignment';
-      const mailed = await mail({ to: mentee.email, subject: yes ? `New deadline: ${name}` : `Deadline unchanged: ${name}`, lines: [yes ? `Akshay agreed a new deadline for "${name}": ${nice(saved.moved)} IST.` : `Akshay did not agree the new date for "${name}". Send your work as soon as you can, or propose another date.`], link: `${APP}#assignments` });
+      const mailed = await mail({ to: mentee.email, subject: yes ? `New deadline: ${name}` : `Deadline unchanged: ${name}`, lines: [yes ? `Akshay agreed a new deadline for "${name}": ${nice(saved.moved)} IST.` : `Akshay did not agree the new date for "${name}". Send your work as soon as you can, or propose another date.`], link: `${APP}#assignments`,
+        card: yes
+          ? { tag: 'Deadline', heading: 'Your new date is agreed', line: `${name} is now due:`, rows: [[`${nice(saved.moved)} IST`, 'big']], button: 'Open assignment' }
+          : { tag: 'Deadline', heading: 'Your deadline is unchanged', line: `Akshay did not agree the new date for ${name}.`, rows: [['Send your work as soon as you can, or propose another date.']], button: 'Open assignment' } });
       return json(200, { extension: saved, mailed });
     }
 
@@ -147,7 +152,10 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
       if (!Number.isInteger(body.id) || !text || text.length > 4000 || !['changes', 'complete'].includes(body.verdict)) return json(400, { error: 'bad_request' });
       const [saved] = await query('UPDATE submissions SET feedback = $2, verdict = $3, reviewed_at = now() WHERE id = $1 RETURNING *', [body.id, text, body.verdict]);
       if (!saved) return json(404, { error: 'no_submission' });
-      const mailed = await mail({ to: saved.email, subject: body.verdict === 'complete' ? 'Your work is marked complete' : 'Feedback on your work', lines: ['Akshay left feedback in Daybook:', text], link: `${APP}#assignments` });
+      const name = (await assignments(saved.course).catch(() => [])).find((a) => a.id === saved.assignment)?.name;
+      const done = body.verdict === 'complete';
+      const mailed = await mail({ to: saved.email, subject: body.verdict === 'complete' ? 'Your work is marked complete' : 'Feedback on your work', lines: ['Akshay left feedback in Daybook:', text], link: `${APP}#assignments`,
+        card: { tag: done ? 'Complete' : 'Feedback', heading: done ? 'Your work is marked complete' : 'Akshay left you feedback', line: name ? `On ${name}.` : 'On your work.', rows: [[text]], button: 'Read in Daybook' } });
       return json(200, { submission: saved, mailed });
     }
     return json(400, { error: 'bad_request' });

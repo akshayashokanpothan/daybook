@@ -2,9 +2,9 @@
 import { createHash } from 'node:crypto';
 import { buildCourse } from '../lib/course.js';
 import { driveClient } from '../lib/drive.js';
+import { template } from '../lib/mail.js';
 
 const FROM = 'Daybook by Akshay Ashokan Pothan <daybook@mail.akshayashokanpothan.com>';
-const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const reply = (status, error) =>
   Response.json(error ? { error } : { ok: true }, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -50,7 +50,7 @@ export async function POST(request) {
         to: [to],
         subject: `Work submitted: ${task.name}`,
         text: `A link was submitted in Daybook for "${task.name}" (${course.name}):\n\n${link.href}`,
-        html: `<p>A link was submitted in Daybook for <strong>${esc(task.name)}</strong> (${esc(course.name)}):</p><p><a href="${esc(link.href)}">${esc(link.href)}</a></p>`,
+        html: template({ tag: 'Submitted', heading: 'Work is in', line: `A link was submitted for ${task.name} (${course.name}).`, rows: [[link.href, 'link']], button: 'Open the work', href: link.href }),
       }),
     });
     if (res.ok) return reply(200);

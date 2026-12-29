@@ -31,11 +31,13 @@ export async function POST(request, { mail = send } = {}) {
     for (const rows of chats.values()) {
       const { mentee, from_mentor: fromMentor } = rows[0];
       const from = fromMentor ? 'Akshay' : (await person(mentee)).name || 'your mentee';
+      const said = rows.slice(-5).map((m) => m.body.replace(/^(.+)\nhttps:\/\/drive\.google\.com\/\S+$/, '📎 $1'));
       const ok = await mail({
         to: fromMentor ? mentee : mentorEmail(),
         subject: `Unread message from ${from}`,
-        lines: [`${from} wrote to you in Daybook and it is still unread:`, ...rows.slice(-5).map((m) => m.body.replace(/^(.+)\nhttps:\/\/drive\.google\.com\/\S+$/, '📎 $1'))],
+        lines: [`${from} wrote to you in Daybook and it is still unread:`, ...said],
         link: `${APP}#chat`,
+        card: { tag: 'Message', heading: said.length > 1 ? 'You have unread messages' : 'You have an unread message', line: `${from} wrote to you in Daybook.`, rows: said.map((text) => [text]), button: 'Open chat' },
       });
       // Try again on the next call if the email did not go.
       if (ok === false) await query('UPDATE messages SET reminded_at = NULL WHERE id = ANY($1::int[])', [rows.map((m) => m.id)]);

@@ -119,6 +119,7 @@ export async function deliver(user, chat, about, content, { mail = send, push = 
   // With the reminder running (api/remind.js), email waits until a message has gone unread.
   // Without it, one email for a run of unread messages, not one each.
   const [reminding] = await query("SELECT 1 AS on FROM heartbeat WHERE name = 'remind' AND at > now() - interval '30 minutes'");
-  if (!unread && !reminding) await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, preview], link: `${APP}#chat` });
+  if (!unread && !reminding) await mail({ to, subject: `New message from ${from}`, lines: [`${from} wrote to you in Daybook:`, preview], link: `${APP}#chat`,
+    card: { tag: 'Message', heading: 'You have a new message', line: `${from} wrote to you in Daybook.`, rows: [[preview]], button: 'Open chat' } });
   return json(200, { message: { ...saved, mine: true, status: 'sent' } });
 }
