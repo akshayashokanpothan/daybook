@@ -106,9 +106,13 @@ function offerOwn(file, subtitle) {
   const [button, note] = box.children;
   const problem = (why) => { note.textContent = why; button.hidden = false; };
   const start = () => { button.hidden = true; note.textContent = ''; playOwn(file, subtitle, problem); };
-  button.addEventListener('click', () => (own.hasPass() ? start() : own.allow(clientId, me.email).then(() => { if (box.isConnected) start(); }, (error) => problem(error.message))));
+  // Called straight from a tap, which Google's window needs.
+  const ask = () => own.allow(clientId, me.email).then(() => { if (box.isConnected) start(); }, (error) => problem(error.message));
+  button.addEventListener('click', () => (own.hasPass(me.email) ? start() : ask()));
   $('viewer-info').prepend(box);
-  if (own.hasPass()) start();
+  if (own.hasPass(me.email)) start();
+  // Allowed before: the tap that opened the recording is enough to renew the pass.
+  else if (own.allowedBefore(me.email)) { button.hidden = true; ask(); }
   else own.prepare();
 }
 
@@ -1245,7 +1249,7 @@ document.addEventListener('click', (event) => {
     const { course: folder } = team.find((m) => m.email === hit.dataset.view);
     me.mentees.sort((a, b) => (b.course === folder) - (a.course === folder));
     location.hash = 'sessions';
-  } else if ('signout' in hit.dataset) { own.forget(); signOut(); }
+  } else if ('signout' in hit.dataset) { own.signedOut(); signOut(); }
   else if ('notify' in hit.dataset) {
     const line = hit.closest('.notify');
     enablePush().then((state) => {
@@ -1319,6 +1323,7 @@ function signedIn(user) {
   me = user;
   try { localStorage.setItem('v2', '1'); } catch { /* private mode */ } // The plain address now opens this version.
   if (mentor()) mentorNav();
+  if (ownOffered() && own.allowedBefore(me.email)) own.prepare();
   $('profile').querySelector('img').src = me.picture || '/avatar.svg';
 }
 

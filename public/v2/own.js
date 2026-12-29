@@ -1,12 +1,20 @@
-// Lets Daybook's own player read a recording with the viewer's own Google permission. The pass stays in
-// this page's memory only; the service worker asks for it each time it fetches part of a video.
+// Lets Daybook's own player read a recording with the viewer's own Google permission. Google's pass lasts
+// an hour and is kept on this device for that long, so reopening Daybook does not ask again. The service
+// worker asks the page for it each time it fetches part of a video.
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const GIS = 'https://accounts.google.com/gsi/client';
-let pass; // { token, expires }
+const PASS = 'drivePass';
+const ALLOWED = 'driveAllowed'; // whose permission has been given here before
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
+const drop = (key) => { try { localStorage.removeItem(key); } catch { /* private mode */ } };
+let pass = read(PASS); // { token, expires, email }
 
-export const hasPass = () => Boolean(pass && pass.expires > Date.now());
+export const hasPass = (email) => Boolean(pass && pass.expires > Date.now() && (!email || pass.email === email));
+export const allowedBefore = (email) => read(ALLOWED) === email;
 export const videoUrl = (id) => `/drive-video/${encodeURIComponent(id)}`;
-export const forget = () => { pass = null; };
+export const forget = () => { pass = null; drop(PASS); };
+export const signedOut = () => { forget(); drop(ALLOWED); };
 
 // Google's script has to be in place before the tap, or the browser blocks the permission window.
 export function prepare() {
@@ -28,7 +36,9 @@ export function allow(clientId, email) {
       hint: email,
       callback: (got) => {
         if (got.error || !google.accounts.oauth2.hasGrantedAllScopes(got, SCOPE)) return reject(new Error('Drive permission was not given.'));
-        pass = { token: got.access_token, expires: Date.now() + (got.expires_in - 60) * 1000 };
+        pass = { token: got.access_token, expires: Date.now() + (got.expires_in - 60) * 1000, email };
+        write(PASS, pass);
+        write(ALLOWED, email);
         resolve();
       },
       error_callback: () => reject(new Error('The permission window was closed.')),
