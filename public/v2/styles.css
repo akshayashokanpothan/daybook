@@ -526,3 +526,21 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 
 .own { margin-bottom: 14px; }
 .own p:empty { display: none; }
+
+/* To do rows that open, and the older lists folded away. */
+.ttd { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
+.ttd > div { flex: 1; min-width: 0; }
+.ttd button { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ttd b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+.ttd svg { flex: none; color: var(--db-slate); }
+.ttd button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ttd p { margin: 6px 0 0; color: var(--db-slate); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.ttd input:checked + div b { color: #8A8D95; text-decoration: line-through; }
+.earlier { margin-top: 24px; padding: 0 18px; border-radius: 18px; background: var(--db-surface-muted); }
+.earlier summary { display: flex; align-items: center; gap: 10px; padding: 18px 0; list-style: none; cursor: pointer; font-size: 15px; }
+.earlier summary::-webkit-details-marker { display: none; }
+.earlier summary b { flex: 1; }
+.earlier summary span { color: var(--db-slate); font-size: 14px; }
+.earlier summary::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid var(--db-slate); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.earlier[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.earlier[open] { padding-bottom: 8px; }

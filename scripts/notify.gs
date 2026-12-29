@@ -226,7 +226,8 @@ function sendAssignment(to, name) {
 }
 
 function sendTodo(to, name, description) {
-  const items = description.split('\n').map((line) => line.replace(/^\s*•\s*/, '').trim()).filter(Boolean);
+  // "Title | more" reads as "Title: more" in the email.
+  const items = description.split('\n').map((line) => line.replace(/^\s*•\s*/, '').replace(/\s*\|\s*/, ': ').trim()).filter(Boolean);
   const list = items.length ? '<ul style="text-align:left;margin:0 0 16px;padding-left:20px">' +
     items.map((item) => '<li style="margin-bottom:6px">' + escapeHtml(item) + '</li>').join('') + '</ul>' : '';
   send(to, 'Things to do: ' + name,

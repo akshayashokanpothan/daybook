@@ -109,7 +109,7 @@ function upcomingHtml() {
 }
 
 // The description's lines, with "•" lines shown as a list.
-const linesHtml = (text) => (text ? text.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, ''))}</p>`).join('') : '');
+const linesHtml = (text) => (text ? text.split('\n').map((line) => `<p${/^\s*•/.test(line) ? ' class="bullet"' : ''}>${esc(line.replace(/^\s*•\s*/, '').replace(/\s*\|\s*/, ': '))}</p>`).join('') : '');
 
 function todosHtml(limit) {
   const list = (course.todos ?? []).slice(0, limit);

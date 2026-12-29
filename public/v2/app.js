@@ -188,17 +188,23 @@ function setHead(title, sub = '') {
   $('subtitle').textContent = sub;
 }
 
-// The description's lines: "•" lines are things to tick, the rest are notes.
+// The description's lines: "•" lines are things to tick, the rest are notes. In "• Title | more" the part
+// after the bar opens under the title, and only the title names the tick, so rewording keeps it.
 function todoItems(todo) {
   const lines = (todo.description ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
   const bullets = lines.filter((line) => /^[•\-*]/.test(line));
   return {
-    items: (bullets.length ? bullets : lines).map((line) => ({ key: `${todo.name}/${line}`, text: line.replace(/^[•\-*]\s*/, '') })),
+    items: (bullets.length ? bullets : lines).map((line) => {
+      const [first, ...rest] = line.split('|');
+      return { key: `${todo.name}/${first.trim()}`, text: first.replace(/^[•\-*]\s*/, '').trim(), more: rest.join('|').trim() };
+    }),
     notes: bullets.length ? lines.filter((line) => !bullets.includes(line)) : [],
   };
 }
 
 const checkHtml = (attrs, checked, title, note = '') => `<li><label class="tick"><input type="checkbox" ${attrs}${checked ? ' checked' : ''}><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></label></li>`;
+// A row that opens: the circle ticks, the title and arrow show the rest.
+const openHtml = (attrs, checked, title, more) => `<li class="ttd"><input type="checkbox" ${attrs}${checked ? ' checked' : ''} aria-label="${esc(title)}"><div><button type="button" data-more aria-expanded="false"><b>${esc(title)}</b><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><p hidden>${esc(more)}</p></div></li>`;
 const segments = (values) => values.map((on) => `<i${on ? ' class="on"' : ''}></i>`).join('');
 const nothing = (text) => `<section class="card nothing"><img src="/assignments.svg" alt="" width="160" height="120"><div><p>${text}</p></div></section>`;
 
@@ -214,13 +220,14 @@ function todoHtml() {
     const files = todo.description ? todo.files.filter((f) => !/^things to do\b/i.test(f.name)) : todo.files;
     return `<h2 class="label">${i ? esc(todo.name) : 'Your list'}</h2>
       ${notes.map((line) => `<p class="note">${esc(line)}</p>`).join('')}
-      <ul class="list">${items.map((item) => checkHtml(`data-todo="${esc(item.key)}"`, done.has(item.key), item.text)).join('')}
+      <ul class="list">${items.map((item) => (item.more ? openHtml : checkHtml)(`data-todo="${esc(item.key)}"`, done.has(item.key), item.text, item.more)).join('')}
       ${files.map((f) => `<li><a class="item" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
-  }).join('');
+  });
+  const [current, ...earlier] = lists;
   return `<section class="panel" data-todos>
       <div class="line"><span>This list</span><b class="tag blue">${left ? `${left} left` : 'All done'}</b></div>
       <div class="bars" aria-hidden="true">${segments(first.map((item) => done.has(item.key)))}</div>
-    </section>${lists}`;
+    </section>${current}${earlier.length ? `<details class="earlier"><summary><b>Earlier lists</b><span>${earlier.length}</span></summary>${earlier.join('')}</details>` : ''}`;
 }
 
 // Time to the deadline as "2d 04h" or "2h 05m".
@@ -946,7 +953,7 @@ function searchHtml(query) {
       .map((d) => row(pad(d.n), dayTitle(d), describe(t).title, `href="${link(course.id, t.id)}" data-found`))),
     ...(course.assignments ?? []).filter((a) => match('assignment', a.name, ...(a.steps ?? []).map((s) => s.title)))
       .map((a) => row(pad(a.number), a.name, 'Assignment', `href="#assignments" data-found="${esc(a.id)}"`)),
-    ...(course.todos ?? []).flatMap((todo) => todoItems(todo).items.filter((item) => match(item.text))
+    ...(course.todos ?? []).flatMap((todo) => todoItems(todo).items.filter((item) => match(item.text, item.more))
       .map((item) => row('✓', item.text, todo.name, 'href="#todo" data-found'))),
   ];
   return rows.join('') || '<li class="next">Nothing found.</li>';
@@ -1230,6 +1237,13 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
+  const more = event.target.closest('[data-more]');
+  if (more) {
+    const open = more.getAttribute('aria-expanded') !== 'true';
+    more.setAttribute('aria-expanded', open);
+    more.nextElementSibling.hidden = !open;
+    return;
+  }
   const file = event.target.closest('a[data-preview]');
   if (file && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
     event.preventDefault();
