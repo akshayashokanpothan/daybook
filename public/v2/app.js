@@ -49,21 +49,65 @@ function driveUrl({ id, mime }) {
 
 const openAttrs = (file) => (course.id === SAMPLE
   ? `href="${link(SAMPLE)}" data-sample`
-  : `href="${driveUrl(file)}" target="_blank" rel="noopener" data-preview="${previewUrl(file)}" data-called="${esc(file.name)}"`) + ` title="${esc(file.fullName)}"`;
+  : `href="${driveUrl(file)}" target="_blank" rel="noopener" data-preview="${previewUrl(file)}" data-file="${esc(file.id)}" data-called="${esc(file.name)}"`) + ` title="${esc(file.fullName)}"`;
 
 // The same file as a page that can sit inside Daybook, so a phone never hands it to the Drive app.
 const previewUrl = (file) => driveUrl(file).replace(/\/(edit|view)(?=\?|$)/, '/preview');
 
 // A new frame each time: changing an old one's address would add steps for the Back button to walk through.
-function openViewer({ href, dataset }) {
-  $('viewer-name').textContent = dataset.called;
+function showFile({ name, href, src }) {
   $('viewer-out').href = href;
   const frame = document.createElement('iframe');
-  frame.title = dataset.called;
+  frame.title = name;
   frame.allow = 'autoplay; fullscreen';
   frame.allowFullscreen = true;
-  frame.src = dataset.preview;
+  frame.src = src;
   $('viewer-body').replaceChildren(frame);
+}
+
+// The session a recording belongs to, so its other files can be listed under the player.
+let watching; // { track, day }
+const sessionOf = (id) => course.tracks.flatMap((track) => track.days.map((day) => ({ track, day })))
+  .find(({ day }) => day.files.some((f) => f.id === id && f.kind === 'recording'));
+
+// What a file is called in that list, the line under it, and its icon.
+function listed(file, files) {
+  const { notes, slides } = sortFiles({ files });
+  if (file.kind === 'recording') return [recordingText(file, files).replace('Watch ', ''), 'Video', PLAY_ICON];
+  if (file === slides) return ['Slides', 'Slide deck', SLIDES_ICON];
+  if (file === notes) return ['Notes', 'Session notes', NOTES_ICON];
+  return file.kind === 'assignment' ? [file.name, 'Assignment', ASSIGNMENT_ICON] : [file.name, 'File', NOTES_ICON];
+}
+
+function play(id) {
+  const { track, day } = watching;
+  const file = day.files.find((f) => f.id === id);
+  const href = driveUrl(file);
+  showFile({ name: file.name, href, src: previewUrl(file) });
+  const video = file.kind === 'recording';
+  $('viewer').classList.toggle('reading', !video);
+  $('viewer-name').textContent = video ? 'Watch Recording' : listed(file, day.files)[0];
+  const { notes, slides, others } = sortFiles(day);
+  const files = [...others.filter((f) => f.kind === 'recording'), slides, notes, ...others.filter((f) => f.kind !== 'recording')].filter(Boolean);
+  $('viewer-info').innerHTML = `<p class="meta">${esc([describe(track).title, dayLabel(day), day.date].filter(Boolean).join(' · '))}</p>
+    <h3>${esc(dayTitle(day))}</h3><h4>From this session</h4>
+    <ul>${files.map((f) => {
+    const [name, kind, icon] = listed(f, day.files);
+    const on = f.id === id;
+    return `<li><button type="button" data-play="${esc(f.id)}"${on ? ' aria-current="true"' : ''}><i>${icon}</i><span><b>${esc(name)}</b><small>${on ? (video ? 'Playing now' : 'Open now') : kind}</small></span></button></li>`;
+  }).join('')}</ul>`;
+}
+
+function openViewer({ href, dataset }) {
+  watching = sessionOf(dataset.file);
+  $('viewer').classList.toggle('session-view', Boolean(watching));
+  $('viewer').classList.remove('reading');
+  if (watching) play(dataset.file);
+  else {
+    $('viewer-name').textContent = dataset.called;
+    $('viewer-info').innerHTML = '';
+    showFile({ name: dataset.called, href, src: dataset.preview });
+  }
   // Back should close the file, not leave the page.
   history.pushState({ viewer: true }, '');
   $('viewer').showModal();
@@ -1213,6 +1257,12 @@ $('naming-text').addEventListener('keydown', (event) => { if (event.key === 'Ent
 $('new-session').addEventListener('click', openSession);
 $('viewer-close').addEventListener('click', () => $('viewer').close());
 $('viewer').addEventListener('close', viewerClosed);
+$('viewer-info').addEventListener('click', ({ target }) => {
+  const row = target.closest('[data-play]');
+  if (!row || row.hasAttribute('aria-current')) return;
+  play(row.dataset.play);
+  $('viewer-info').querySelector('[aria-current]').focus({ preventScroll: true });
+});
 window.addEventListener('popstate', () => { if ($('viewer').open) $('viewer').close(); });
 $('session-close').addEventListener('click', () => $('session').close());
 $('session-send').addEventListener('click', ({ currentTarget }) => schedule(currentTarget));
@@ -1263,9 +1313,9 @@ async function start() {
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer'].every($)) start();
-else if (!sessionStorage.getItem('healed6')) {
-  sessionStorage.setItem('healed6', '1');
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) start();
+else if (!sessionStorage.getItem('healed7')) {
+  sessionStorage.setItem('healed7', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 
