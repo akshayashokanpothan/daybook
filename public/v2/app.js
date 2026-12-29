@@ -42,7 +42,9 @@ function describe(track) {
 
 function driveUrl({ id, mime }) {
   const app = { document: 'document', presentation: 'presentation', spreadsheet: 'spreadsheets' }[mime.split('google-apps.')[1]];
-  return app ? `https://docs.google.com/${app}/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  const url = app ? `https://docs.google.com/${app}/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  // On a device with several Google accounts, open as the one signed in here.
+  return me?.email ? `${url}?authuser=${encodeURIComponent(me.email)}` : url;
 }
 
 const openAttrs = (file) => (course.id === SAMPLE
