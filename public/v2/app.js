@@ -365,14 +365,19 @@ const datedDays = () => course.tracks
   .flatMap((track) => track.days.map((day) => ({ track, day, time: parseDate(day.date) })))
   .filter(({ time }) => time !== null);
 
-// A course's newest session that has happened and has files. Days prepared ahead do not count yet.
-const newestOf = (track) => track.days
-  .map((day) => ({ day, time: parseDate(day.date) }))
-  .filter(({ day, time }) => time !== null && time <= Date.now() && day.files.length)
-  .sort((a, b) => a.time - b.time)
-  .at(-1);
-// The course that met last. On the same date the first course wins.
-const latestTrack = () => course.tracks.reduce((best, track) => ((newestOf(track)?.time ?? -1) > (best ? newestOf(best)?.time ?? -1 : -2) ? track : best), undefined);
+// A call still ahead today means that course's folder for today has not been taught yet.
+const courseKey = (name) => name?.match(/\b(UX|UI)\b/i)?.[1].toUpperCase();
+const stillAhead = (track) => (course.upcoming ?? []).some((s) => courseKey(track.name) && courseKey(s.title) === courseKey(track.name)
+  && Date.parse(s.start) > Date.now() && new Date(s.start).toDateString() === new Date().toDateString());
+
+// The one session held most recently, across courses. On the same date the first course, the evening one, wins.
+function newestSession() {
+  const today = new Date().setHours(0, 0, 0, 0);
+  return datedDays()
+    .filter(({ track, day, time }) => day.files.length && time <= today && !(time === today && stillAhead(track)))
+    .reduce((best, s) => (!best || s.time > best.time || (s.time === best.time && s.track === best.track) ? s : best), null);
+}
+const latestTrack = () => newestSession()?.track ?? course.tracks[0];
 
 // This month as dots: blue for a session day, pale when only one of notes or deck is up.
 function monthHtml() {
@@ -807,7 +812,7 @@ function sessionHtml(track, day, done) {
   const add = edit && !named ? `<button type="button" class="addname" ${edit}>${PEN}Add session name<span class="sr"> for ${label}</span></button>` : '';
   const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
 
-  const newest = newestOf(track)?.day === day;
+  const newest = newestSession()?.day === day;
   return `<li class="session${newest ? ' newest' : ''}" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${title}${newest ? ' <span class="newtag">Latest</span>' : ''}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
