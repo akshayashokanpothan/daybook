@@ -337,18 +337,18 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .btn .kind { flex: none; width: 15px; height: 15px; }
 .btn.file .kind + span { flex: 1; }
 
-.btn.k-watch { border-color: transparent; background: #FCE9ED; color: #B4233F; }
+.btn.k-watch { border-color: transparent; background: #F1EBFE; color: #6D28D9; }
 .btn.k-watch:hover { border-color: currentColor; }
-[data-theme="dark"] .btn.k-watch { background: #3A1B23; color: #FF9AAE; }
+[data-theme="dark"] .btn.k-watch { background: #2A2147; color: #C4B0FF; }
 
 /* A short message at the foot of the screen */
 .search.popup { height: fit-content; margin-bottom: 8px; padding: 22px 20px; border-radius: 28px; }
 .search.popup .btn { min-height: 50px; border: 1px solid var(--db-border); background: var(--db-surface); font-weight: 600; }
 .search.popup .btn.primary { border-color: transparent; background: rgb(96 165 250 / .5); }
 
-.btn.k-assign { border-color: transparent; background: #FEF0D9; color: #92500A; }
+.btn.k-assign { border-color: transparent; background: #FCE9ED; color: #B4233F; }
 .btn.k-assign:hover { border-color: currentColor; }
-[data-theme="dark"] .btn.k-assign { background: #36290F; color: #F5C06A; }
+[data-theme="dark"] .btn.k-assign { background: #3A1B23; color: #FF9AAE; }
 
 /* The session that happened last */
 .list > li.session.newest { margin: 6px -10px; padding: 14px 10px; border: 1px solid #C9DBFF; border-radius: 22px; background: #EFF5FF; }
