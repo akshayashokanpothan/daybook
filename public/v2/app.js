@@ -737,9 +737,14 @@ const NOTES_ICON = fileIcon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a
 const PLAY_ICON = fileIcon('<polygon points="7 4 20 12 7 20" />');
 const ASSIGNMENT_ICON = fileIcon('<rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" />');
 // A file that is work to do stands apart from the day's reading.
-const fileRow = (f) => {
+// Recordings all read "Watch Recording", numbered when a day has more than one.
+const recordingText = (file, files) => {
+  const all = files.filter((f) => f.kind === 'recording');
+  return all.length > 1 ? `Watch Recording · Part ${all.indexOf(file) + 1}` : 'Watch Recording';
+};
+const fileRow = (f, i, files) => {
   const task = f.kind === 'assignment';
-  return `<a class="btn small file ${task ? 'k-assign' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : otherIcon(f)}<span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
+  return `<a class="btn small file ${task ? 'k-assign' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : f.kind === 'recording' ? PLAY_ICON : otherIcon(f)}<span>${f.kind === 'recording' ? recordingText(f, files) : esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
 };
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
