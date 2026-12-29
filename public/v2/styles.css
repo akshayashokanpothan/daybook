@@ -359,6 +359,10 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 [data-theme="dark"] .newest .btn.k-notes { background: #25396B; }
 [data-theme="dark"] .newest .btn.k-rest { background: #232B45; }
 
+.btn.k-record { border-color: transparent; background: #E3F5EA; color: #17703F; }
+.btn.k-record:hover { border-color: currentColor; }
+[data-theme="dark"] .btn.k-record { background: #14301F; color: #8BDBA8; }
+
 /* Naming a session */
 .rename { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .addname { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: #1D4ED8; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

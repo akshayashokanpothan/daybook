@@ -744,7 +744,7 @@ const recordingText = (file, files) => {
 };
 const fileRow = (f, i, files) => {
   const task = f.kind === 'assignment';
-  return `<a class="btn small file ${task ? 'k-assign' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : f.kind === 'recording' ? PLAY_ICON : otherIcon(f)}<span>${f.kind === 'recording' ? recordingText(f, files) : esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
+  return `<a class="btn small file ${task ? 'k-assign' : f.kind === 'recording' ? 'k-record' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : f.kind === 'recording' ? PLAY_ICON : otherIcon(f)}<span>${f.kind === 'recording' ? recordingText(f, files) : esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
 };
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
