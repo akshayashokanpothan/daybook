@@ -49,7 +49,30 @@ function driveUrl({ id, mime }) {
 
 const openAttrs = (file) => (course.id === SAMPLE
   ? `href="${link(SAMPLE)}" data-sample`
-  : `href="${driveUrl(file)}" target="_blank" rel="noopener"`) + ` title="${esc(file.fullName)}"`;
+  : `href="${driveUrl(file)}" target="_blank" rel="noopener" data-preview="${previewUrl(file)}" data-called="${esc(file.name)}"`) + ` title="${esc(file.fullName)}"`;
+
+// The same file as a page that can sit inside Daybook, so a phone never hands it to the Drive app.
+const previewUrl = (file) => driveUrl(file).replace(/\/(edit|view)(?=\?|$)/, '/preview');
+
+// A new frame each time: changing an old one's address would add steps for the Back button to walk through.
+function openViewer({ href, dataset }) {
+  $('viewer-name').textContent = dataset.called;
+  $('viewer-out').href = href;
+  const frame = document.createElement('iframe');
+  frame.title = dataset.called;
+  frame.allow = 'autoplay; fullscreen';
+  frame.allowFullscreen = true;
+  frame.src = dataset.preview;
+  $('viewer-body').replaceChildren(frame);
+  // Back should close the file, not leave the page.
+  history.pushState({ viewer: true }, '');
+  $('viewer').showModal();
+}
+
+function viewerClosed() {
+  $('viewer-body').replaceChildren();
+  if (history.state?.viewer) history.back();
+}
 
 // "Today, 7:30 PM" in the viewer's own time zone.
 function when(start, end) {
@@ -1122,6 +1145,11 @@ $('search').addEventListener('click', ({ target }) => {
 });
 
 document.addEventListener('click', (event) => {
+  const file = event.target.closest('a[data-preview]');
+  if (file && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+    event.preventDefault();
+    return openViewer(file);
+  }
   const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify]');
   if (!hit) return;
   event.preventDefault();
@@ -1183,6 +1211,9 @@ $('naming-send').addEventListener('click', ({ currentTarget }) => saveName(curre
 $('naming-close').addEventListener('click', () => $('naming').close());
 $('naming-text').addEventListener('keydown', (event) => { if (event.key === 'Enter') saveName($('naming-send')); });
 $('new-session').addEventListener('click', openSession);
+$('viewer-close').addEventListener('click', () => $('viewer').close());
+$('viewer').addEventListener('close', viewerClosed);
+window.addEventListener('popstate', () => { if ($('viewer').open) $('viewer').close(); });
 $('session-close').addEventListener('click', () => $('session').close());
 $('session-send').addEventListener('click', ({ currentTarget }) => schedule(currentTarget));
 // A title nobody has typed over follows the course.
@@ -1232,9 +1263,9 @@ async function start() {
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new'].every($)) start();
-else if (!sessionStorage.getItem('healed5')) {
-  sessionStorage.setItem('healed5', '1');
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer'].every($)) start();
+else if (!sessionStorage.getItem('healed6')) {
+  sessionStorage.setItem('healed6', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
 }
 
