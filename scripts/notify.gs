@@ -256,7 +256,7 @@ function findTasks(folder, depth, wanted) {
 }
 
 function sendAssignment(to, name) {
-  send(to, 'New assignment: ' + name,
+  send(to, 'New assignment',
     'Hi,\n\nYou have a new assignment: ' + name + '.\n\n' + SITE + '#' + COURSE_FOLDER,
     template('Assignment', 'You have a new assignment', escapeHtml(name) + ' is waiting for you.', '', 'Open assignment'));
 }
@@ -266,7 +266,7 @@ function sendTodo(to, name, description) {
   const items = description.split('\n').map((line) => line.replace(/^\s*•\s*/, '').replace(/\s*\|\s*/, ': ').trim()).filter(Boolean);
   const list = items.length ? '<ul style="text-align:left;margin:0 0 16px;padding-left:20px">' +
     items.map((item) => '<li style="margin-bottom:6px">' + escapeHtml(item) + '</li>').join('') + '</ul>' : '';
-  send(to, 'Things to do: ' + name,
+  send(to, 'Things to do',
     'Hi,\n\nHere is your things-to-do list, ' + name + ':\n\n' + items.map((item) => '• ' + item).join('\n') + '\n\n' + SITE + '#' + COURSE_FOLDER,
     template('To do', 'Your things to do', escapeHtml(name), list, 'Open Daybook'));
 }
@@ -274,7 +274,7 @@ function sendTodo(to, name, description) {
 function sendReminder(to, session) {
   const time = Utilities.formatDate(new Date(session.start), ZONE, 'h:mm a') + ' IST';
   const line = session.course + ' starts at ' + time + '.';
-  send(to, 'Starting soon: ' + session.course + ' at ' + time,
+  send(to, 'Your session starts soon',
     'Hi,\n\n' + line + '\n\nJoin from Daybook: ' + SITE + '#' + COURSE_FOLDER,
     template('In about an hour', 'Your session starts soon', line, '', 'Join from Daybook'));
 }
@@ -282,7 +282,7 @@ function sendReminder(to, session) {
 function sendNotes(to, day) {
   const name = day.label + ' of ' + day.course + (day.title ? ', ' + day.title + ',' : '');
   const line = 'Notes from ' + name + ' are ready for you.';
-  send(to, 'Your session notes are ready: ' + day.label + ', ' + day.course,
+  send(to, 'Your session notes are ready',
     'Hi,\n\n' + line + '\n\n' + SITE + '#' + COURSE_FOLDER,
     template(day.label.replace(/ (\d)$/, ' 0$1'), 'Your session notes are ready', escapeHtml(line), '', 'Open notes'));
 }
@@ -346,14 +346,16 @@ function template(tag, heading, line, extra, button) {
     '</td></tr></table>';
 }
 
+// Mail of one kind has one subject, and points at the same made-up first message, so it lands in one thread.
 function send(to, subject, text, html) {
+  const thread = '<daybook.' + subject.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '@mail.akshayashokanpothan.com>';
   const key = PropertiesService.getScriptProperties().getProperty('RESEND_API_KEY');
   if (!key) throw new Error('Add RESEND_API_KEY under Project Settings > Script properties.');
   const response = UrlFetchApp.fetch('https://api.resend.com/emails', {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + key },
-    payload: JSON.stringify({ from: FROM, to: [to], cc: to === MENTEE ? [Session.getEffectiveUser().getEmail()] : undefined, reply_to: Session.getEffectiveUser().getEmail(), subject: subject, text: text + '\n\nDaybook by Akshay Ashokan Pothan', html: html }),
+    payload: JSON.stringify({ from: FROM, to: [to], cc: to === MENTEE ? [Session.getEffectiveUser().getEmail()] : undefined, reply_to: Session.getEffectiveUser().getEmail(), subject: subject, headers: { References: thread }, text: text + '\n\nDaybook by Akshay Ashokan Pothan', html: html }),
     muteHttpExceptions: true,
   });
   if (response.getResponseCode() >= 300) throw new Error('Resend said: ' + response.getContentText());

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { buildCourse } from '../lib/course.js';
 import { driveClient } from '../lib/drive.js';
-import { template } from '../lib/mail.js';
+import { template, threadOf } from '../lib/mail.js';
 
 const FROM = 'Daybook by Akshay Ashokan Pothan <daybook@mail.akshayashokanpothan.com>';
 const reply = (status, error) =>
@@ -48,7 +48,8 @@ export async function POST(request) {
       body: JSON.stringify({
         from: FROM,
         to: [to],
-        subject: `Work submitted: ${task.name}`,
+        subject: 'Work submitted',
+        headers: threadOf('Work submitted'),
         text: `A link was submitted in Daybook for "${task.name}" (${course.name}):\n\n${link.href}`,
         html: template({ tag: 'Submitted', heading: 'Work is in', line: `A link was submitted for ${task.name} (${course.name}).`, rows: [[link.href, 'link']], button: 'Open the work', href: link.href }),
       }),
