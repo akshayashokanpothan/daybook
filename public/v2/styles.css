@@ -177,10 +177,17 @@ input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 13
 .setup ul { display: grid; gap: 12px; margin-top: 24px; color: var(--db-slate); }
 .setup li b { display: block; color: var(--db-navy); font-weight: 600; }
 
-.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding: 12px 0 24px; border-top: 1px solid var(--db-border); color: var(--db-slate); font-size: 14px; }
-.foot > span { padding: 8px 0; }
-.foot a { display: inline-block; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
-.foot a + a { margin-left: 20px; }
+.foot { display: flex; flex-direction: column; align-items: center; padding: 20px 0 24px; border-top: 1px solid var(--db-border); color: var(--db-slate); font-size: 13px; text-align: center; }
+.foot p { margin: 0; }
+.foot-art { width: 100%; max-width: 342px; height: auto; }
+.foot .foot-tag { margin-top: 10px; color: var(--db-text); font-size: 19px; font-weight: 700; }
+.foot .foot-line { margin-top: 6px; }
+.foot-links, #foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.foot-links { margin: 16px 0; }
+#foot { display: contents; }
+.foot-links :is(a, button) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--db-radius-pill); background: var(--db-surface-muted); color: var(--db-text); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+/* With no links to show, as when signing in, only the line and the name stay. */
+.foot:has(#foot:empty) :is(.foot-art, .foot-line, .foot-links) { display: none; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 9; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: var(--db-radius-md); background: var(--db-navy); color: #fff; font-size: 14px; box-shadow: var(--db-shadow-md); overflow-wrap: anywhere; translate: -50% 0; }
 .toast:empty { display: none; }
 

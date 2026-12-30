@@ -1056,7 +1056,7 @@ async function load(id) {
 function paint(page, trackId) {
   applyNames();
   $('brand').href = link(course.id);
-  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Open the Drive folder</a>`}${me ? '' : '<a href="#setup">Use another folder</a>'}`;
+  $('foot').innerHTML = `${course.id === SAMPLE ? 'Sample content. ' : `<a href="https://drive.google.com/drive/folders/${esc(course.id)}" target="_blank" rel="noopener">Drive folder ↗</a>`}${me ? `<a href="#chat">${mentor() ? 'Chats' : 'Chat with Akshay'}</a>` : '<a href="#setup">Use another folder</a>'}`;
   renderHome(page, trackId);
   $('profile').hidden = false;
   $('find').hidden = mentor();
@@ -1255,10 +1255,11 @@ document.addEventListener('click', (event) => {
     event.preventDefault();
     return openViewer(file);
   }
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify], [data-up]');
   if (!hit) return;
   event.preventDefault();
   if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
+  else if ('up' in hit.dataset) scrollTo({ top: 0, behavior: 'smooth' });
   else if (hit.dataset.look) setLook(hit);
   else if (hit.dataset.name) openName(hit.dataset.name);
   else if ('ask' in hit.dataset) propose(hit);
