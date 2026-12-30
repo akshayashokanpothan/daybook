@@ -14,7 +14,7 @@ const sent = [];
 const mail = async (m) => sent.push(m);
 const headers = (email) => ({ cookie: sessionCookie(email).split(';')[0], host: 'd.test' });
 const post = (body) => chat.POST(new Request('https://d.test/api/chat', { method: 'POST', headers: headers('mentor@x.com'), body: JSON.stringify({ course: 'course-aaaaaaaa', body }) }), { mail, push: async () => {} });
-const tick = async (secret = 'secret') => (await remind.POST(new Request('https://d.test/api/remind', { method: 'POST', body: JSON.stringify({ secret }) }), { mail })).status;
+const tick = async (secret = 'secret') => (await remind.POST(new Request('https://d.test/api/remind', { method: 'POST', body: JSON.stringify({ secret }) }), { mail, course: async () => ({ tracks: [] }), push: async () => {} })).status;
 const age = () => db.query("UPDATE messages SET at = at - interval '21 minutes'");
 
 test('only the script can ask', async () => {

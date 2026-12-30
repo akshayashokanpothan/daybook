@@ -1,6 +1,7 @@
-// Emails a reminder for chat messages still unread after 20 minutes. The mentor's Apps Script
+// Emails a reminder for chat messages still unread after 20 minutes, and pushes new session notes. The mentor's Apps Script
 // (scripts/chat-files.gs) calls this every 5 minutes, because nothing here runs on a timer.
 import { timingSafeEqual } from 'node:crypto';
+import { announce } from '../lib/announce.js';
 import { json } from '../lib/auth.js';
 import { query } from '../lib/db.js';
 import { send } from '../lib/mail.js';
@@ -11,7 +12,7 @@ function allowed(secret) {
   return wanted.length > 0 && given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
-export async function POST(request, { mail = send } = {}) {
+export async function POST(request, { mail = send, course, push } = {}) {
   const { secret } = await request.json().catch(() => ({}));
   if (!allowed(secret)) return json(403, { error: 'forbidden' });
   try {
@@ -43,7 +44,9 @@ export async function POST(request, { mail = send } = {}) {
       if (ok === false) await query('UPDATE messages SET reminded_at = NULL WHERE id = ANY($1::int[])', [rows.map((m) => m.id)]);
       else sent += 1;
     }
-    return json(200, { sent });
+    // A Drive hiccup must not hold back the chat reminders above.
+    const pushed = await announce({ course, push }).catch((error) => { console.error('announce', error.message); return 0; });
+    return json(200, { sent, pushed });
   } catch (error) {
     console.error('remind', error.message);
     return json(502, { error: 'unknown' });
