@@ -379,17 +379,16 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .session-view .viewer-bar svg { display: block; }
 .session-view .viewer-bar :is(button, a) { justify-content: center; width: 40px; padding: 0; }
 .session-view #viewer-body { flex: none; width: 100%; max-width: 900px; margin: 0 auto; aspect-ratio: 16 / 9; max-height: 60%; background: #000; }
-.session-view.reading #viewer-body { aspect-ratio: auto; height: 60%; }
 .session-view #viewer-info { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 640px; margin: 0 auto; padding: 16px 18px 24px; }
 #viewer-info .meta { margin: 0; color: var(--db-slate); font-size: 13px; }
 #viewer-info h3 { margin: 6px 0 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
 #viewer-info h4 { margin: 20px 0 10px; font-size: 15px; }
 #viewer-info ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-#viewer-info button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 18px; background: var(--db-surface-muted); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#viewer-info button i { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--db-canvas); font-style: normal; }
-#viewer-info button span { min-width: 0; overflow-wrap: anywhere; }
-#viewer-info button b { display: block; font-size: 14px; }
-#viewer-info button small { color: var(--db-slate); font-size: 13px; }
+#viewer-info :is(button, a) { text-decoration: none; display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 18px; background: var(--db-surface-muted); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#viewer-info li i { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--db-canvas); font-style: normal; }
+#viewer-info li span { min-width: 0; overflow-wrap: anywhere; }
+#viewer-info li b { display: block; font-size: 14px; }
+#viewer-info li small { color: var(--db-slate); font-size: 13px; }
 #viewer-info button[aria-current] { background: #E3F5EA; }
 #viewer-info button[aria-current] i { color: #17703F; }
 [data-theme="dark"] #viewer-info button[aria-current] { background: #14301F; }

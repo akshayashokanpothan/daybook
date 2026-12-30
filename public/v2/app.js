@@ -49,11 +49,14 @@ function driveUrl({ id, mime }) {
   return me?.email ? `${url}?authuser=${encodeURIComponent(me.email)}` : url;
 }
 
+// Only recordings play inside Daybook; slides, notes and other files open in Drive.
+const isVideo = (file) => file.kind === 'recording' || /^video\//.test(file.mime);
+
 const openAttrs = (file) => (course.id === SAMPLE
   ? `href="${link(SAMPLE)}" data-sample`
-  : `href="${driveUrl(file)}" target="_blank" rel="noopener" data-preview="${previewUrl(file)}" data-file="${esc(file.id)}" data-called="${esc(file.name)}"`) + ` title="${esc(file.fullName)}"`;
+  : `href="${driveUrl(file)}" target="_blank" rel="noopener"${isVideo(file) ? ` data-preview="${previewUrl(file)}" data-file="${esc(file.id)}" data-called="${esc(file.name)}"` : ''}`) + ` title="${esc(file.fullName)}"`;
 
-// The same file as a page that can sit inside Daybook, so a phone never hands it to the Drive app.
+// A recording as a page that can sit inside Daybook, so a phone never hands it to the Drive app.
 const previewUrl = (file) => driveUrl(file).replace(/\/(edit|view)(?=\?|$)/, '/preview');
 
 // A new frame each time: changing an old one's address would add steps for the Back button to walk through.
@@ -121,9 +124,7 @@ function play(id) {
   const file = day.files.find((f) => f.id === id);
   const href = driveUrl(file);
   showFile({ name: file.name, href, src: previewUrl(file) });
-  const video = file.kind === 'recording';
-  $('viewer').classList.toggle('reading', !video);
-  $('viewer-name').textContent = video ? 'Watch Recording' : listed(file, day.files)[0];
+  $('viewer-name').textContent = 'Watch Recording';
   const { notes, slides, others } = sortFiles(day);
   const files = [...others.filter((f) => f.kind === 'recording'), slides, notes, ...others.filter((f) => f.kind !== 'recording')].filter(Boolean);
   $('viewer-info').innerHTML = `<p class="meta">${esc([describe(track).title, dayLabel(day), day.date].filter(Boolean).join(' · '))}</p>
@@ -131,9 +132,12 @@ function play(id) {
     <ul>${files.map((f) => {
     const [name, kind, icon] = listed(f, day.files);
     const on = f.id === id;
-    return `<li><button type="button" data-play="${esc(f.id)}"${on ? ' aria-current="true"' : ''}><i>${icon}</i><span><b>${esc(name)}</b><small>${on ? (video ? 'Playing now' : 'Open now') : kind}</small></span></button></li>`;
+    const inside = `<i>${icon}</i><span><b>${esc(name)}</b><small>${on ? 'Playing now' : kind}</small></span>`;
+    return isVideo(f)
+      ? `<li><button type="button" data-play="${esc(f.id)}"${on ? ' aria-current="true"' : ''}>${inside}</button></li>`
+      : `<li><a href="${driveUrl(f)}" target="_blank" rel="noopener">${inside}</a></li>`;
   }).join('')}</ul>`;
-  if (video && ownOffered()) {
+  if (ownOffered()) {
     const part = recordingText(file, day.files).split(' · ')[1];
     offerOwn(file, [dayLabel(day), day.date, part].filter(Boolean).join(' · '));
   }
@@ -142,7 +146,6 @@ function play(id) {
 function openViewer({ href, dataset }) {
   watching = sessionOf(dataset.file);
   $('viewer').classList.toggle('session-view', Boolean(watching));
-  $('viewer').classList.remove('reading');
   if (watching) play(dataset.file);
   else {
     $('viewer-name').textContent = dataset.called;
