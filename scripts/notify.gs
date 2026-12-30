@@ -1,4 +1,4 @@
-// Emails the mentee through Resend when a day's notes, a things-to-do list or a new assignment appear in the course folder,
+// Emails the mentee through Resend when a day's notes, a bonus deck, a things-to-do list or a new assignment appear in the course folder,
 // when an upcoming session is moved, cancelled or added in the mentor's calendar, and an hour before each one.
 // Runs in the mentor's own Google account (script.google.com). Run setup() once; see README.
 // The Resend key goes in Project Settings > Script properties as RESEND_API_KEY, never in this file.
@@ -39,6 +39,7 @@ function setup() {
 function sendTest() {
   const me = Session.getEffectiveUser().getEmail();
   sendNotes(me, { course: 'UX Mentorship', label: 'Day 1', title: '' });
+  sendBonus(me, { course: 'UX Mentorship', label: 'Day 7', date: '30th Dec' }, 'Best Workspace Practices');
   const tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), ZONE, 'yyyy-MM-dd');
   const at = (hour) => [hour, hour + 1].map((h) => Date.parse(tomorrow + 'T' + h + ':30:00+05:30'));
   sendChanges(me, [{ course: 'UX Mentorship', before: [at(19)], after: [at(20)] }]);
@@ -53,7 +54,7 @@ function check() {
   if (!lock.tryLock(1000)) return;
   const errors = [];
   try {
-    [checkNotes, checkCalendar, checkTodos, checkAssignments, checkReminders].forEach((job) => {
+    [checkNotes, checkBonus, checkCalendar, checkTodos, checkAssignments, checkReminders].forEach((job) => {
       try { job(); } catch (error) { errors.push(job.name + ': ' + error.message); }
     });
   } finally {
@@ -79,6 +80,41 @@ function checkNotes() {
       store.setProperty(day.key, 'warned');
     }
   });
+}
+
+// A bonus deck is a file in a day's folder with "bonus" in its name or its Drive description.
+function checkBonus() {
+  const store = PropertiesService.getScriptProperties();
+  const first = !store.getProperty('bonusReady');
+  findFiles(isBonus).forEach((day) => day.files.forEach((file) => {
+    const key = 'bonus:' + file.getId();
+    const state = store.getProperty(key);
+    if (state === 'sent' || state === 'skipped') return;
+    // What was already there when this email was switched on is not announced.
+    if (first) return store.setProperty(key, 'skipped');
+    if (menteeCanOpen(file)) {
+      sendBonus(MENTEE, day, bonusName(file.getName()));
+      store.setProperty(key, 'sent');
+    } else if (state !== 'warned') {
+      send(Session.getEffectiveUser().getEmail(), 'Share the bonus deck ' + bonusName(file.getName()),
+        'It is in Daybook, but ' + MENTEE + ' cannot open it yet. Share it and the email goes out by itself:\n\n' + file.getUrl());
+      store.setProperty(key, 'warned');
+    }
+  }));
+  if (first) store.setProperty('bonusReady', 'yes');
+}
+
+const BONUS = /(^|[^a-z])bonus([^a-z]|$)/i;
+
+function isBonus(name, type, item) {
+  if (/^(video|audio)\//.test(type)) return false;
+  return BONUS.test(name) || BONUS.test((item.getDescription && item.getDescription()) || '');
+}
+
+// "Bonus deck - Workplace habits.pdf" -> "Workplace habits"
+function bonusName(name) {
+  const bare = name.replace(/\.(pptx?|pdf|docx?|key|md|txt)$/i, '');
+  return bare.replace(/^bonus( deck)?[\s:_–—-]+/i, '') || bare;
 }
 
 // This pair's sessions that have not started yet: [{ course, start, end }]
@@ -272,6 +308,28 @@ function sendChanges(to, changes) {
 
 const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+function sendBonus(to, day, deck) {
+  const where = [day.course, day.label, day.date].filter(Boolean).join(' · ');
+  const link = SITE + '#' + COURSE_FOLDER;
+  const font = 'font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif';
+  send(to, 'You have a Bonus Deck from Akshay',
+    'Hi,\n\nYou have a Bonus Deck from Akshay: ' + deck + ' (' + where + ').\n\n' + link,
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FFFFFF"><tr><td align="center" style="padding:24px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#2563EB;border-radius:22px;' + font + ';color:#FFFFFF">' +
+    '<tr><td style="padding:24px 24px 0;font:bold 11px Menlo,Consolas,monospace;color:#FFFFFF">FROM AKSHAY</td></tr>' +
+    '<tr><td style="padding:14px 24px 0;font-size:58px;font-weight:900;line-height:.95;letter-spacing:-2px">BONUS<br>DECK.</td></tr>' +
+    '<tr><td align="center" style="padding:4px 24px 0;line-height:0"><img src="' + SITE + 'email-bonus.png" width="320" height="213" alt="A gift box with a deck inside" style="max-width:100%;height:auto"></td></tr>' +
+    '<tr><td style="padding:0 24px 24px">' +
+    '<div style="background:#FFFFFF;color:#0F1D4D;border-radius:14px;padding:18px"><div style="font-size:13px;color:#64748B">You have a Bonus Deck from Akshay</div>' +
+    '<div style="font-size:20px;font-weight:800;line-height:1.25;margin-top:6px">' + escapeHtml(deck) + '</div>' +
+    '<div style="font-size:13px;color:#64748B;margin-top:6px">' + escapeHtml(where) + '</div></div>' +
+    '<a href="' + link + '" style="display:block;background:#0F1D4D;color:#FFFFFF;text-decoration:none;text-align:center;font-weight:700;font-size:15px;padding:15px;border-radius:14px;margin-top:12px">Open it →</a>' +
+    '</td></tr></table>' +
+    '<div style="margin-top:16px;' + font + ';color:#0F1D4D;font-weight:700;font-size:19px"><img src="' + SITE + 'email-logo.png" width="28" height="21" alt="" style="vertical-align:-3px;margin-right:8px">Daybook</div>' +
+    '<div style="' + font + ';color:#64748B;font-size:13px;line-height:1.6">A little better, every day.<br>Daybook by Akshay Ashokan Pothan</div>' +
+    '</td></tr></table>');
+}
+
 // Tables and inline styles, because mail apps ignore most other layout. The images live on the site.
 function template(tag, heading, line, extra, button) {
   const font = 'font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#0F1D4D';
@@ -311,14 +369,16 @@ function menteeCanOpen(file) {
   }
 }
 
-// Every day that has notes: [{ key, course, label, title, files }]
-function findNotes() {
+const findNotes = () => findFiles(isNotes);
+
+// Every day with a wanted file: [{ key, course, label, date, title, files }]
+function findFiles(wanted) {
   const days = {};
-  walk(DriveApp.getFolderById(COURSE_FOLDER), null, null, 0, days);
+  walk(DriveApp.getFolderById(COURSE_FOLDER), null, null, 0, days, wanted);
   return Object.keys(days).map((key) => days[key]);
 }
 
-function walk(folder, course, day, depth, days) {
+function walk(folder, course, day, depth, days, wanted) {
   if (depth > 4) return;
   const items = [];
   const folders = folder.getFolders();
@@ -347,19 +407,21 @@ function walk(folder, course, day, depth, days) {
       // "Day 4 (24th Dec) - Personas" -> "Personas"
       title: type === FOLDER ? name.slice(match.index + match[0].length).replace(/\([^)]*\)/, '').replace(/^[\s:.,_–—-]+|[\s:_–—-]+$/g, '') : '',
       folder: folder.getId(),
+      date: (name.match(/\(([^)]*)\)/) || [])[1] || '',
     });
     if (type === FOLDER) {
       const track = !here && /\bUX\b/i.test(name) ? 'UX Mentorship' : !here && /\bUI\b/i.test(name) ? 'UI Mentorship' : course;
-      walk(target, track, here || null, depth + 1, days);
-    } else if (here && isNotes(name, type)) {
+      walk(target, track, here || null, depth + 1, days, wanted);
+    } else if (here && wanted(name, type, item)) {
       const key = 'day:' + here.folder + ':' + here.n;
-      days[key] = days[key] || { key: key, course: here.course, label: 'Day ' + here.n, title: here.title, files: [] };
+      days[key] = days[key] || { key: key, course: here.course, label: 'Day ' + here.n, date: here.date, title: here.title, files: [] };
       days[key].files.push(target);
     }
   });
 }
 
 function isNotes(name, type) {
+  if (BONUS.test(name)) return false;
   if (/^(video|audio)\/|presentation|powerpoint/.test(type) || /\.(pptx?|key)$/i.test(name)) return false;
   if (type === 'application/pdf') return /\b(notes?|transcript|summary)\b/i.test(name);
   return /document|msword|^text\//.test(type);
