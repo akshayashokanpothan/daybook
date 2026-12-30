@@ -859,7 +859,10 @@ const recordingText = (file, files) => {
   const all = files.filter((f) => f.kind === 'recording');
   return all.length > 1 ? `Watch Recording · Part ${all.indexOf(file) + 1}` : 'Watch Recording';
 };
+// A bonus deck gets its own gift card, matching the email that announces it.
+const bonusCard = (f) => `<a class="bonus" ${openAttrs(f)}><span><small>Bonus deck</small><b>${esc(f.name.replace(/^bonus( deck)?[\s:_–—-]+/i, '') || f.name)}</b><em>Open</em></span><img src="/v2/bonus.svg" alt="" width="128" height="95">${NEW_TAB}</a>`;
 const fileRow = (f, i, files) => {
+  if (f.bonus) return bonusCard(f);
   const task = f.kind === 'assignment';
   return `<a class="btn small file ${task ? 'k-assign' : f.kind === 'recording' ? 'k-record' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : f.kind === 'recording' ? PLAY_ICON : otherIcon(f)}<span>${f.kind === 'recording' ? recordingText(f, files) : esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
 };

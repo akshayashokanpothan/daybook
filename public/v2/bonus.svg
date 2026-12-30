@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 20 296 220" width="128" height="95"><path d="M32 264C32 154 68 134 98 134S164 154 164 264Z" fill="#0F1D4D"/><g transform="translate(98 94)">
+  <ellipse cx="-44" cy="4" rx="10" ry="13" fill="#A8704A"/><ellipse cx="44" cy="4" rx="10" ry="13" fill="#A8704A"/>
+  <ellipse cx="0" cy="0" rx="44" ry="50" fill="#C68A5E"/>
+  <path d="M-46-4C-56-40-30-62-4-58C0-70 18-70 24-62C40-66 52-50 46-40C56-30 54-14 48-4C44-24 36-30 30-32C18-22-4-20-22-28C-18-24-16-22-14-20C-30-20-40-16-46-4Z" fill="#0F1D4D"/>
+  <circle cx="-19" cy="4" r="16" fill="#fff" stroke="#0F1D4D" stroke-width="4"/><path d="M-26 7q7-10 14 0" fill="none" stroke="#0F1D4D" stroke-width="4" stroke-linecap="round"/><circle cx="19" cy="4" r="16" fill="#fff" stroke="#0F1D4D" stroke-width="4"/><path d="M12 7q7-10 14 0" fill="none" stroke="#0F1D4D" stroke-width="4" stroke-linecap="round"/>
+  <path d="M-3 3h6" stroke="#0F1D4D" stroke-width="4"/>
+  <path d="M-14 24q14 22 28 0z" fill="#0F1D4D"/>
+</g>
+  <g transform="rotate(9 250 108)"><rect x="208" y="62" width="88" height="110" rx="8" fill="#fff" stroke="#0F1D4D" stroke-width="4"/><rect x="220" y="76" width="64" height="12" rx="4" fill="#2563EB"/><path d="M220 102h64M220 116h50M220 130h58" stroke="#BFDBFE" stroke-width="7" stroke-linecap="round"/></g>
+  <rect x="190" y="152" width="124" height="88" fill="#FFD84D"/><rect x="241" y="152" width="22" height="88" fill="#F97316"/><rect x="180" y="140" width="144" height="26" rx="5" fill="#FFE27A"/><rect x="241" y="140" width="22" height="26" fill="#F97316"/>
+  <g transform="rotate(-24 172 56)"><rect x="120" y="44" width="86" height="22" rx="5" fill="#FFE27A"/><rect x="152" y="44" width="20" height="22" fill="#F97316"/></g>
+  <path d="M140 172Q168 190 188 182" fill="none" stroke="#0F1D4D" stroke-width="24" stroke-linecap="round"/><circle cx="192" cy="182" r="14" fill="#C68A5E"/>
+  <path transform="translate(330 56) scale(1.5)" d="M0-10Q1.6-1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6-10 0Q-1.6-1.6 0-10Z" fill="#FFD84D"/><path transform="translate(238 28) scale(1)" d="M0-10Q1.6-1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6-10 0Q-1.6-1.6 0-10Z" fill="#fff"/><path transform="translate(38 48) scale(1)" d="M0-10Q1.6-1.6 10 0Q1.6 1.6 0 10Q-1.6 1.6-10 0Q-1.6-1.6 0-10Z" fill="#fff"/><circle cx="338" cy="112" r="6" fill="#fff"/><circle cx="174" cy="112" r="5" fill="#FFD84D"/></svg>

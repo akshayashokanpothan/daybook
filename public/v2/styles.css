@@ -544,3 +544,11 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 .earlier summary::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid var(--db-slate); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .earlier[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
 .earlier[open] { padding-bottom: 8px; }
+
+/* The bonus deck gift card. The same colours in light and dark. */
+.bonus { display: flex; align-items: flex-end; gap: 6px; width: 100%; margin-top: 4px; padding: 14px 6px 0 16px; overflow: hidden; border-radius: 18px; background: #2563EB; color: #fff; text-decoration: none; }
+.bonus > span:first-child { flex: 1; min-width: 0; align-self: center; padding-bottom: 14px; }
+.bonus small { display: block; color: #FFD84D; font: 700 10px ui-monospace, monospace; letter-spacing: 1.5px; text-transform: uppercase; }
+.bonus b { display: block; margin: 4px 0 10px; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.bonus em { display: inline-block; padding: 6px 14px; border-radius: 99px; background: #fff; color: #0F1D4D; font-size: 12px; font-style: normal; font-weight: 700; }
+.bonus img { flex: none; width: min(128px, 42%); height: auto; }
