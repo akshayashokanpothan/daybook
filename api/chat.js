@@ -9,6 +9,18 @@ import { notify } from '../lib/push.js';
 export const APP = 'https://daybook.akshayashokanpothan.com/v2/';
 export const mentorEmail = () => (process.env.MENTOR_EMAIL || process.env.GOOGLE_CALENDAR_ID || '').toLowerCase();
 
+// Files in a message are its first lines, each a name and then its Drive link; a caption follows an empty line.
+const FILES = /^(?:.{1,200}\nhttps:\/\/drive\.google\.com\/\S+(?:\n(?=.)|$|(?=\n\n)))+/;
+// What a notification or a list says about a message: names and counts, never links.
+export function previewOf(body) {
+  const [files] = body.match(FILES) ?? [];
+  const caption = files === undefined ? '' : body.slice(files.length);
+  if (files === undefined || (caption && !caption.startsWith('\n\n'))) return body;
+  const names = files.split('\n').filter((line, i) => line && i % 2 === 0);
+  const pictures = names.every((name) => /\.(png|jpe?g|webp|gif)$/i.test(name));
+  return `📎 ${names.length === 1 ? names[0] : `${names.length} ${pictures ? 'images' : 'files'}`}${caption ? ` · ${caption.trim()}` : ''}`;
+}
+
 const REACTIONS = ['up', 'down', 'heart', 'party', 'smile'];
 
 async function assignmentsOf(folder) {
@@ -42,7 +54,7 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
         const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [m.email, mine]);
         const [last] = await query('SELECT body, at FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 1', [m.email]);
         // A file's row shows its name, not its link.
-        const preview = (last?.body ?? '').replace(/^(.+)\nhttps:\/\/drive\.google\.com\/\S+$/, '📎 $1');
+        const preview = previewOf(last?.body ?? '');
         return { course: m.course, unread, last: preview, at: last?.at ?? null };
       }));
       return json(200, { unread: chats.reduce((sum, c) => sum + c.unread, 0), chats });
@@ -77,11 +89,11 @@ export async function POST(request, { mail = send, push = notify } = {}) {
   const { course, body, about = null, react, reaction = null } = await request.json().catch(() => ({}));
   if (react !== undefined) return setReaction(user, course, react, reaction);
   const text = String(body ?? '').trim();
-  if (!text || text.length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
+  if (!text || text.length > 8000 || text.replace(FILES, '').trim().length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
   const chat = thread(user, course);
   if (!chat) return json(404, { error: 'no_chat' });
   try {
-    return await deliver(user, chat, about, async () => ({ text, preview: text }), { mail, push });
+    return await deliver(user, chat, about, async () => ({ text, preview: previewOf(text) }), { mail, push });
   } catch (error) {
     console.error('chat', error.message);
     return json(502, { error: 'unknown' });

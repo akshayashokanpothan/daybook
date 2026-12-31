@@ -5,7 +5,7 @@ import { announce } from '../lib/announce.js';
 import { json } from '../lib/auth.js';
 import { query } from '../lib/db.js';
 import { send } from '../lib/mail.js';
-import { APP, mentorEmail, person } from './chat.js';
+import { APP, mentorEmail, person, previewOf } from './chat.js';
 
 function allowed(secret) {
   const [given, wanted] = [Buffer.from(String(secret ?? '')), Buffer.from(process.env.CHAT_UPLOAD_SECRET ?? '')];
@@ -32,7 +32,7 @@ export async function POST(request, { mail = send, course, push } = {}) {
     for (const rows of chats.values()) {
       const { mentee, from_mentor: fromMentor } = rows[0];
       const from = fromMentor ? 'Akshay' : (await person(mentee)).name || 'your mentee';
-      const said = rows.slice(-5).map((m) => m.body.replace(/^(.+)\nhttps:\/\/drive\.google\.com\/\S+$/, '📎 $1'));
+      const said = rows.slice(-5).map((m) => previewOf(m.body));
       const ok = await mail({
         to: fromMentor ? mentee : mentorEmail(),
         subject: `Unread message from ${from}`,

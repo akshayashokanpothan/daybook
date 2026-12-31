@@ -13,14 +13,20 @@ const ONE = tick('<path d="M1.5 6.5 5 10l7-8" />', 14);
 const CLIP = icon('<path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 0 0-5.7-5.6l-8.4 8.5a6 6 0 0 0 8.5 8.5l8.4-8.6" />');
 const DOC = icon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8" /><path d="M8 17h8" />');
 const LIMIT = 4 * 1024 * 1024;
+const MOST = 10; // files in one message
 const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const card = (name, note) => `<span class="doc">${DOC}</span><span class="what"><b>${esc(name)}</b><small>${esc(note)}</small></span>`;
-// A shared file is stored as its name and its Drive link.
-const FILE = /^(.{1,200})\n(https:\/\/drive\.google\.com\/[^\s"<>]+)$/;
+// Shared files are the first lines of a message, each a name and then its Drive link. A caption follows an empty line.
+const FILE = /^(.{1,200})\n(https:\/\/drive\.google\.com\/[^\s"<>]+)(?:\n|$)/;
 const bodyHtml = (body) => {
-  const [, name, url] = body.match(FILE) ?? [];
-  if (!url) return rich(body);
-  return `<a class="filecard" href="${esc(url)}" target="_blank" rel="noopener">${card(name, `${name.split('.').pop().toUpperCase()} · tap to open`)}</a>`;
+  let rest = body;
+  let cards = '';
+  for (let found; (found = rest.match(FILE)); rest = rest.slice(found[0].length)) {
+    const [, name, url] = found;
+    cards += `<a class="filecard" href="${esc(url)}" target="_blank" rel="noopener">${card(name, `${name.split('.').pop().toUpperCase()} · tap to open`)}</a>`;
+  }
+  if (!cards || (rest && !rest.startsWith('\n'))) return rich(body);
+  return `${cards}${rest ? `<span class="caption">${rich(rest.trim())}</span>` : ''}`;
 };
 const TWO = tick('<path d="M1.5 6.5 5 10l7-8" /><path d="m9.5 9 1 1 7-8" />', 19);
 const STATUS = { sent: ['Sent', ONE], received: ['Received', TWO], seen: ['Seen', TWO] };
@@ -202,8 +208,8 @@ async function showThread(main, me, course, toast) {
     ${notifyHtml()}<ol class="thread" id="thread" aria-live="polite"></ol>
     <form class="composer" id="composer" novalidate>
       <div class="quick" id="quick" role="group" aria-label="Quick replies">${QUICK.map((text) => `<button type="button">${text}</button>`).join('')}</div>
-      <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" hidden>
-      <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach a file</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
+      <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" multiple hidden>
+      <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach files</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   watchReactions(chat, $('thread'), toast);
   watchSession(chat);
   const box = $('message');
@@ -222,31 +228,62 @@ async function showThread(main, me, course, toast) {
     $('pick').classList.toggle('on', Boolean(number));
   };
   $('about').addEventListener('change', (event) => { event.stopPropagation(); mark(); });
-  let file = null;
-  const choose = (next, note) => {
-    file = next;
-    $('chosen').hidden = !file;
-    $('chosen').innerHTML = file ? `${card(file.name, note ?? `${size(file.size)} · ready to send`)}<button type="button" id="unpick" aria-label="Remove the file">✕</button>` : '';
-    if (file) $('unpick').addEventListener('click', () => { choose(null); $('file').value = ''; });
-    if (!file || !/^image\//.test(file.type)) return;
-    const picture = document.createElement('img');
-    picture.alt = '';
-    picture.onload = () => URL.revokeObjectURL(picture.src);
-    picture.onerror = () => picture.remove();
-    picture.src = URL.createObjectURL(file);
-    $('chosen').prepend(picture);
+  let files = []; // { file, picture, text }: text is its line in the message, once it is in Drive
+  let sending = false;
+  const showFiles = () => {
+    const many = files.length;
+    const pictures = files.every((f) => f.picture);
+    $('chosen').hidden = !many;
+    $('chosen').innerHTML = many ? `<small role="status">${many} ${pictures ? 'image' : 'file'}${many > 1 ? 's' : ''} · ${sending ? 'sending…' : 'ready to send'}</small>${files.map(({ file, picture }, i) => `<span class="${picture ? 'thumb' : 'chip-file'}" title="${esc(file.name)}">${picture ? `<img src="${picture}" alt="${esc(file.name)}">` : card(file.name, size(file.size))}${sending ? '' : `<button type="button" data-drop="${i}" aria-label="Remove ${esc(file.name)}">✕</button>`}</span>`).join('')}` : '';
+    box.placeholder = many ? 'Add a caption' : 'Message';
   };
-  // A pasted picture waits above the box like an attached file. Text copied with a picture of itself, as from
+  const drop = (gone) => {
+    gone.forEach((f) => f.picture && URL.revokeObjectURL(f.picture));
+    files = files.filter((f) => !gone.includes(f));
+    showFiles();
+  };
+  const add = (list) => {
+    if (sending) return toast('Wait for the last ones to send, then add more.');
+    const small = list.filter((f) => f.size <= LIMIT);
+    if (small.length < list.length) toast('A file over 4 MB was left out. Paste a Drive link instead.');
+    if (files.length + small.length > MOST) toast(`${MOST} files at a time. The rest were left out.`);
+    for (const file of small.slice(0, MOST - files.length)) files.push({ file, picture: /^image\//.test(file.type) && URL.createObjectURL(file) });
+    showFiles();
+    box.focus();
+  };
+  $('chosen').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-drop]');
+    if (!button) return;
+    // Redrawn below, so the page must not look for this button afterwards.
+    event.stopPropagation();
+    drop([files[button.dataset.drop]]);
+    box.focus();
+  });
+  // Three at a time, in any order; each keeps its place in the message. One already saved is not sent again.
+  const saveFiles = async () => {
+    const waiting = files.filter((f) => !f.text);
+    const next = async () => {
+      for (let item; (item = waiting.shift());) {
+        const query = new URLSearchParams({ course, name: item.file.name, hold: 1 });
+        const res = await fetch(`/api/upload?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: item.file });
+        if (!res.ok) throw new Error('upload');
+        item.text = (await res.json()).text;
+      }
+    };
+    const done = await Promise.allSettled([next(), next(), next()]);
+    if (done.some((d) => d.status === 'rejected')) throw new Error('upload');
+  };
+  // Pasted pictures wait above the box like attached files. Text copied with a picture of itself, as from
   // a spreadsheet, still pastes as text.
+  let pasted = 0;
   box.addEventListener('paste', async (event) => {
-    const image = [...event.clipboardData?.files ?? []].find((f) => f.type.startsWith('image/'));
-    if (!image || $('clip').hidden || event.clipboardData.getData('text/plain')) return;
+    const images = [...event.clipboardData?.files ?? []].filter((f) => f.type.startsWith('image/'));
+    if (!images.length || $('clip').hidden || event.clipboardData.getData('text/plain')) return;
     event.preventDefault();
-    if ($('composer').querySelector('.send').disabled) return toast('Wait for the last one to send, then paste again.');
-    const ready = await pastedImage(image).catch(() => null);
+    const ready = (await Promise.all(images.map((image) => pastedImage(image, pasted += 1).catch(() => null)))).filter(Boolean);
     if (open !== chat) return;
-    if (ready) choose(ready);
-    else toast('That picture could not be added. Save it and attach it instead.');
+    if (ready.length < images.length) toast('That picture could not be added. Save it and attach it instead.');
+    if (ready.length) add(ready);
   });
   // A quick reply is sent as it is; anything half typed stays in the box.
   $('quick').addEventListener('click', async (event) => {
@@ -266,10 +303,9 @@ async function showThread(main, me, course, toast) {
   $('clip').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', (event) => {
     event.stopPropagation();
-    const [next] = event.target.files;
+    const list = [...event.target.files];
     event.target.value = '';
-    if (next && next.size > LIMIT) return toast('That file is over 4 MB. Paste a Drive link instead.');
-    if (next) choose(next);
+    if (list.length) add(list);
   });
   // A keyboard sends with Enter; on a phone Enter makes a new line.
   box.addEventListener('keydown', (event) => {
@@ -282,26 +318,29 @@ async function showThread(main, me, course, toast) {
     event.stopPropagation();
     const body = box.value.trim();
     const button = event.target.querySelector('.send');
-    if ((!body && !file) || button.disabled) return;
+    if ((!body && !files.length) || button.disabled) return;
     button.disabled = true;
     try {
       const about = Number($('about').value) || null;
-      if (file) {
-        choose(file, 'Sending…');
-        const query = new URLSearchParams({ course, name: file.name, ...(about && { about }) });
-        const res = await fetch(`/api/upload?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
-        if (!res.ok) throw new Error('upload');
-        choose(null);
+      const sent = [...files];
+      if (sent.length) {
+        sending = true;
+        showFiles();
+        await saveFiles();
       }
-      if (body) await call('/api/chat', { course, body, about });
+      await call('/api/chat', { course, body: [sent.map((f) => f.text).join('\n'), body].filter(Boolean).join('\n\n'), about });
+      sending = false;
       playSound('sent');
+      pasted = 0;
       box.value = '';
+      drop(sent);
       $('about').value = '';
       mark();
       grow();
       await refresh(chat, true);
     } catch {
-      if (file) choose(file);
+      sending = false;
+      if (files.length) showFiles();
       toast('That did not send. Try again.');
     }
     button.disabled = false;
@@ -356,8 +395,8 @@ const loadImage = (blob) => new Promise((resolve, reject) => {
 
 // A pasted picture as a file to send. The clipboard calls everything "image.png", so it is named after the time.
 // One that is too big, or of a kind the chat does not take, is redrawn as a JPEG that fits.
-async function pastedImage(blob) {
-  const name = `Pasted image ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(':', '.')}`;
+async function pastedImage(blob, number) {
+  const name = `Pasted image ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(':', '.')}${number > 1 ? ` (${number})` : ''}`;
   const kind = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type];
   if (kind && blob.size <= LIMIT) return new File([blob], `${name}.${kind}`, { type: blob.type });
   const image = await loadImage(blob);

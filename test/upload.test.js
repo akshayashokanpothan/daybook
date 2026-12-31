@@ -37,3 +37,18 @@ test('other file types, big files, strangers and other sites are refused, and no
   assert.equal(await send('a@x.com', 'name=a.pdf', 'x', { origin: 'https://evil.test' }), 403);
   assert.equal(saved.length, before);
 });
+
+test('several files wait for one message, with the caption after them', async () => {
+  const before = pushes.length;
+  const res = await upload.POST(new Request('https://d.test/api/upload?hold=1&name=One.png', { method: 'POST', headers: headers('a@x.com'), body: 'x' }), deps);
+  const { text } = await res.json();
+  assert.equal(text, 'One.png\nhttps://drive.google.com/file/d/abc123/view?usp=drivesdk');
+  assert.equal(pushes.length, before);
+  const body = `${text}\n${text}\n\nWhich one?`;
+  assert.equal((await chat.POST(new Request('https://d.test/api/chat', { method: 'POST', headers: headers('a@x.com'), body: JSON.stringify({ body }) }), deps)).status, 200);
+  assert.equal(pushes.length, before + 1);
+  assert.equal(pushes.at(-1).body, '📎 2 images · Which one?');
+  assert.equal(chat.previewOf(text), '📎 One.png');
+  assert.equal(chat.previewOf(`${text}\nplain`), `${text}\nplain`);
+  assert.equal(chat.previewOf('Hello\n\nthere'), 'Hello\n\nthere');
+});

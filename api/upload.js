@@ -40,12 +40,15 @@ export async function POST(request, { save = toDrive, mail, push } = {}) {
   if (bytes.length > LIMIT) return json(413, { error: 'too_big' });
   const about = Number(params.get('about')) || null;
   if (about !== null && !(Number.isInteger(about) && about > 0 && about < 100)) return json(400, { error: 'bad_request' });
+  const store = async () => {
+    const url = await save({ name, type, bytes, mentee: chat.email });
+    if (!/^https:\/\/drive\.google\.com\/[^\s]+$/.test(url)) throw new Error('bad_link');
+    return { text: `${name}\n${url}`, preview: `📎 ${name}` };
+  };
   try {
-    return await deliver(user, chat, about, async () => {
-      const url = await save({ name, type, bytes, mentee: chat.email });
-      if (!/^https:\/\/drive\.google\.com\/[^\s]+$/.test(url)) throw new Error('bad_link');
-      return { text: `${name}\n${url}`, preview: `📎 ${name}` };
-    }, { mail, push });
+    // One of several for the same message: only saved here, and sent by /api/chat once they are all in.
+    if (params.has('hold')) return json(200, { text: (await store()).text });
+    return await deliver(user, chat, about, store, { mail, push });
   } catch (error) {
     console.error('upload', error.message);
     return json(502, { error: 'unknown' });
