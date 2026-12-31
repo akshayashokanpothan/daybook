@@ -737,6 +737,13 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 .ny-tap { position: fixed; inset: auto; z-index: 30; width: 100px; height: 100px; margin: 0; padding: 0; border: 0; overflow: visible; background: none; pointer-events: none; }
 .ny-tap svg { display: block; animation: ny-burst .6s cubic-bezier(.1, .7, .3, 1) both; }
 .ny-tap path { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1 1; animation: ny-ray .6s ease-in both; }
+.ny-chain { position: fixed; inset: 0; z-index: 30; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; pointer-events: none; }
+.ny-link { position: absolute; }
+.ny-link svg { position: absolute; top: -30px; left: -30px; width: 60px; height: 60px; overflow: visible; fill: none; stroke-width: 2; stroke-linecap: round; }
+.ny-hang { rotate: var(--turn); animation: ny-hang .5s linear var(--wait) both; }
+.ny-pop { animation: ny-pop .4s cubic-bezier(.1, .7, .3, 1) calc(var(--wait) + .42s) both; }
+@keyframes ny-hang { from { opacity: 0; } 8%, 84% { opacity: 1; } to { opacity: 0; } }
+@keyframes ny-pop { from { transform: scale(.2); opacity: 0; } 5%, 55% { opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
 @keyframes ny-burst { from { transform: scale(.15); opacity: 1; } 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
 @keyframes ny-ray { from, 25% { stroke-dashoffset: 0; } to { stroke-dashoffset: -.9; } }
 .ny-card { position: relative; display: none; align-items: flex-end; min-height: 212px; margin-bottom: 12px; padding: 18px; overflow: hidden; border: 1px solid #30407A; border-radius: 24px; background: linear-gradient(#0B1230, #1B2A5E 70%, #2A2350); color: #fff; }

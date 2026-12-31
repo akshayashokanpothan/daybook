@@ -119,7 +119,56 @@ export function decorate() {
     string.innerHTML = crackers(width);
   }).observe(string);
   play(canvas, HEAD);
-  if (!still.matches) addEventListener('pointerdown', spark, { capture: true, passive: true });
+  if (still.matches) return;
+  addEventListener('pointerdown', spark, { capture: true, passive: true });
+  // A finger that scrolls the page only keeps sending touch events, so those are used for touch.
+  const quiet = { capture: true, passive: true };
+  addEventListener('touchstart', ({ touches: [t] }) => startChain(t), quiet);
+  addEventListener('touchmove', ({ touches: [t] }) => chain(t), quiet);
+  addEventListener('mousedown', startChain, quiet);
+  addEventListener('mousemove', (event) => { if (event.buttons & 1) chain(event); }, quiet);
+}
+
+// Dragging leaves a string of crackers behind the finger, and they go off one after another.
+const GAP = 24;
+let from; // where the last cracker of the string hangs
+let links = 0;
+
+function startChain({ clientX, clientY }) { from = { x: clientX, y: clientY }; }
+
+function chain({ clientX, clientY }) {
+  if (!from) return;
+  const far = Math.hypot(clientX - from.x, clientY - from.y);
+  if (far < GAP) return;
+  let layer = document.querySelector('.ny-chain');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'ny-chain';
+    layer.setAttribute('aria-hidden', 'true');
+    if (layer.showPopover) layer.popover = 'manual';
+    document.body.append(layer);
+    layer.showPopover?.();
+  }
+  const angle = Math.atan2(clientY - from.y, clientX - from.x);
+  const colours = Object.values(dark() || document.querySelector('.ny-hello') ? NIGHT : DAY);
+  // A quick flick skips over places, so they are filled in, up to a sensible number.
+  const count = Math.min(14, Math.floor(far / GAP));
+  for (let i = 0; i < count && layer.childElementCount < 60; i++) {
+    const link = document.createElement('div');
+    link.className = 'ny-link';
+    link.style.cssText = `left:${from.x}px;top:${from.y}px;--turn:${angle}rad;--wait:${i * 25}ms`;
+    const rays = Array.from({ length: 8 }, (_, r) => {
+      const a = links + r * Math.PI / 4;
+      const reach = r % 2 ? 17 : 25;
+      return `<path d="M${Math.cos(a) * 7} ${Math.sin(a) * 7}L${Math.cos(a) * reach} ${Math.sin(a) * reach}" stroke="${colours[(links + r) % colours.length]}"/>`;
+    }).join('');
+    link.innerHTML = `<svg class="ny-hang" viewBox="-30 -30 60 60"><path d="M0 0H${GAP}" stroke="#C99A3F"/><g transform="rotate(${links % 2 ? 24 : -24}) translate(0 ${links % 2 ? 0 : -22})"><rect x="-4" y="1" width="8" height="20" rx="2.5" fill="${links % 3 ? '#E0353F' : '#C9252F'}"/><path d="M-4 6H4M-4 16H4" stroke="#FFD166"/></g></svg><svg class="ny-pop" viewBox="-30 -30 60 60">${rays}</svg>`;
+    links += 1;
+    layer.append(link);
+    setTimeout(() => { link.remove(); if (!layer.childElementCount) layer.remove(); }, 850 + i * 25);
+    from = { x: from.x + Math.cos(angle) * GAP, y: from.y + Math.sin(angle) * GAP };
+  }
+  if (far / GAP > count) from = { x: clientX, y: clientY };
 }
 
 // A little cracker goes off wherever a finger or the mouse presses. It never takes the tap itself.
