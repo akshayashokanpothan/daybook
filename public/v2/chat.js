@@ -18,15 +18,23 @@ const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` :
 const card = (name, note) => `<span class="doc">${DOC}</span><span class="what"><b>${esc(name)}</b><small>${esc(note)}</small></span>`;
 // Shared files are the first lines of a message, each a name and then its Drive link. A caption follows an empty line.
 const FILE = /^(.{1,200})\n(https:\/\/drive\.google\.com\/[^\s"<>]+)(?:\n|$)/;
-const bodyHtml = (body) => {
+const split = (body) => {
   let rest = body;
-  let cards = '';
-  for (let found; (found = rest.match(FILE)); rest = rest.slice(found[0].length)) {
-    const [, name, url] = found;
-    cards += `<a class="filecard" href="${esc(url)}" target="_blank" rel="noopener">${card(name, `${name.split('.').pop().toUpperCase()} · tap to open`)}</a>`;
-  }
-  if (!cards || (rest && !rest.startsWith('\n'))) return rich(body);
-  return `${cards}${rest ? `<span class="caption">${rich(rest.trim())}</span>` : ''}`;
+  const files = [];
+  for (let found; (found = rest.match(FILE)); rest = rest.slice(found[0].length)) files.push({ name: found[1], url: found[2] });
+  return !files.length || (rest && !rest.startsWith('\n')) ? { files: [], text: body } : { files, text: rest.trim() };
+};
+const bodyHtml = (body) => {
+  const { files, text } = split(body);
+  if (!files.length) return rich(text);
+  return `${files.map(({ name, url }) => `<a class="filecard" href="${esc(url)}" target="_blank" rel="noopener">${card(name, `${name.split('.').pop().toUpperCase()} · tap to open`)}</a>`).join('')}${text ? `<span class="caption">${rich(text)}</span>` : ''}`;
+};
+// A message in a line or two, for the quote above the box. The server words it the same way (previewOf).
+const brief = (body) => {
+  const { files, text } = split(body);
+  if (!files.length) return text;
+  const kind = files.every(({ name }) => /\.(png|jpe?g|webp|gif)$/i.test(name)) ? 'images' : 'files';
+  return `📎 ${files.length === 1 ? files[0].name : `${files.length} ${kind}`}${text ? ` · ${text}` : ''}`;
 };
 const TWO = tick('<path d="M1.5 6.5 5 10l7-8" /><path d="m9.5 9 1 1 7-8" />', 19);
 const STATUS = { sent: ['Sent', ONE], received: ['Received', TWO], seen: ['Seen', TWO] };
@@ -43,7 +51,9 @@ const REACTIONS = {
   party: ['Celebrate', mark('<path d="M10 2.015a3 3 0 0 1 .836 3.216" /><path d="M14.53 8.849c0-.798.37-1.596 1.755-1.596 1.126 0 1.855-.515 1.855-1.684C18.153 2.948 20.6 2 22 2" /><path d="M15 2h.01" /><path d="M21 16h.01" /><path d="M22 11.764a3 3 0 0 0-4.246.247" /><path d="M22 7h.01" /><path d="M3.828 15.828 8.13 20.13" /><path d="m5.46 11.462 7.001 7" /><path d="M6 3h.01" /><path d="M6.591 8.465a1 1 0 0 1 1.585-.249l7.595 7.454a1 1 0 0 1-.341 1.646l-12.134 4.68A1 1 0 0 1 2 20.713L6.54 8.579z" />')],
   smile: ['Smile', mark('<path d="M15 10V9" /><path d="M16.472 15a6 6 0 0 1-8.943 0" /><path d="M9 10V9" /><circle cx="12" cy="12" r="10" />')],
 };
-const pickerHtml = (m) => `<span class="reactions" role="group" aria-label="React">${Object.entries(REACTIONS).map(([key, [name, icon]]) => `<button type="button" class="r-${key}" data-react="${key}" aria-pressed="${m.reaction === key}" aria-label="${name}">${icon}</button>`).join('')}</span>`;
+const REPLY = mark('<path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />');
+const pickerHtml = (m) => `<span class="reactions" role="group" aria-label="React">${Object.entries(REACTIONS).map(([key, [name, icon]]) => `<button type="button" class="r-${key}" data-react="${key}" aria-pressed="${m.reaction === key}" aria-label="${name}">${icon}</button>`).join('')}<button type="button" class="reply-key" data-reply aria-label="Reply">${REPLY}</button></span>`;
+const quoteHtml = (chat, { mine, text }) => `<b>${mine ? 'You' : esc(chat.name)}</b><span>${esc(text)}</span>`;
 const badgesHtml = (m) => {
   const given = [m.reaction, m.theirs].filter((key) => REACTIONS[key]);
   return given.length ? `<span class="badges">${[...new Set(given)].map((key) => `<span class="r-${key}" title="${REACTIONS[key][0]}">${REACTIONS[key][1]}${given.filter((k) => k === key).length > 1 ? '2' : ''}<span class="sr">${REACTIONS[key][0]}</span></span>`).join('')}</span>` : '';
@@ -111,9 +121,9 @@ export function leaveChat() {
   document.body.classList.remove('chatting');
 }
 
-function messageHtml(m, before, picking) {
+function messageHtml(chat, m, before, picking) {
   const day = before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`;
-  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}<small class="when">${time(m.at)}${ticks(m.status)}</small></p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React</button></li>`;
+  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${m.reply ? `<button type="button" class="quote" data-jump="${m.reply.id}">${quoteHtml(chat, m.reply)}</button>` : ''}${bodyHtml(m.body)}<small class="when">${time(m.at)}${ticks(m.status)}</small></p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React or reply</button></li>`;
 }
 
 const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -126,7 +136,7 @@ function draw(chat, messages, follow) {
   if (state === chat.last) return;
   const stick = follow || atBottom();
   chat.last = state;
-  $('thread').innerHTML = messages.map((m, i) => messageHtml(m, messages[i - 1], m.id === chat.picking)).join('') || '<li class="day">No messages yet. Say hello.</li>';
+  $('thread').innerHTML = messages.map((m, i) => messageHtml(chat, m, messages[i - 1], m.id === chat.picking)).join('') || '<li class="day">No messages yet. Say hello.</li>';
   if (stick) toBottom();
 }
 
@@ -165,6 +175,67 @@ async function react(chat, id, key, toast) {
   }
 }
 
+// Swiping a message towards the empty side of the chat answers it: theirs to the right, yours to the left.
+const FAR = 56;
+function watchSwipes(list, answer) {
+  let row;
+  let from;
+  let way;
+  let gone;
+  const reset = () => {
+    if (!row) return;
+    row.classList.remove('swiping');
+    row.style.translate = '';
+    row.querySelector('.swipe-mark')?.remove();
+    row = null;
+  };
+  list.addEventListener('pointerdown', (event) => {
+    reset();
+    if (event.pointerType === 'mouse' || !event.isPrimary || !event.target.closest('.bubble p')) return;
+    row = event.target.closest('.msg');
+    from = [event.clientX, event.clientY];
+    way = row.classList.contains('me') ? -1 : 1;
+    gone = null;
+  });
+  list.addEventListener('pointermove', (event) => {
+    if (!row || !event.isPrimary) return;
+    const across = (event.clientX - from[0]) * way;
+    if (gone === null) {
+      const down = Math.abs(event.clientY - from[1]);
+      if (Math.max(Math.abs(across), down) < 10) return;
+      if (across < down * 1.3) { row = null; return; }
+      row.classList.add('swiping');
+      row.insertAdjacentHTML('beforeend', `<span class="swipe-mark" aria-hidden="true">${REPLY}</span>`);
+      gone = 0;
+    }
+    // It follows the finger, then resists.
+    const next = Math.max(0, across - 10);
+    if (gone < FAR && next >= FAR) navigator.vibrate?.(10);
+    gone = next;
+    row.style.translate = `${way * (gone < FAR ? gone : FAR + (gone - FAR) * .2)}px`;
+    row.querySelector('.swipe-mark').style.opacity = Math.min(1, gone / FAR);
+  });
+  list.addEventListener('pointerup', () => {
+    if (!row) return;
+    const id = Number(row.dataset.id);
+    if (gone !== null) held = true; // so its click is not a tap
+    const far = gone >= FAR;
+    reset();
+    if (far) answer(id);
+  });
+  list.addEventListener('pointercancel', reset);
+}
+
+// Goes to the message a quote came from, if it is still on the page.
+function jump(list, id) {
+  const row = list.querySelector(`.msg[data-id="${id}"]`);
+  if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  row.classList.remove('found');
+  void row.offsetWidth; // starts the flash again
+  row.classList.add('found');
+}
+
 // A tap on a message opens its reactions. On a link or file a tap opens it, so hold instead.
 function watchReactions(chat, list, toast) {
   let wait;
@@ -182,6 +253,13 @@ function watchReactions(chat, list, toast) {
     if (held) { held = false; return event.preventDefault(); }
     const choice = event.target.closest('[data-react]');
     if (choice) return react(chat, idOf(choice), choice.dataset.react, toast);
+    if (event.target.closest('[data-reply]')) {
+      const id = idOf(event.target);
+      pick(chat, id);
+      return chat.answer(id);
+    }
+    const quote = event.target.closest('[data-jump]');
+    if (quote) return jump(list, quote.dataset.jump);
     if (event.target.closest('a') || String(getSelection())) return;
     if (event.target.closest('.bubble p, .badges, .react-key')) return pick(chat, idOf(event.target));
     if (chat.picking) pick(chat, chat.picking);
@@ -194,9 +272,10 @@ document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && 
 
 async function showThread(main, me, course, toast) {
   const mentor = me.role === 'mentor';
-  const chat = (open = { course, last: null });
+  const chat = (open = { course, last: null, reply: null });
   if (navigator.userActivation?.hasBeenActive) unlockSound();
   let other = mentor ? me.mentees.find((m) => m.course === course) : { name: 'Akshay' };
+  chat.name = other?.name || 'Mentee';
   document.title = 'Chat | Daybook';
   document.body.classList.add('chatting');
   $('tabs').hidden = false;
@@ -209,6 +288,7 @@ async function showThread(main, me, course, toast) {
     <form class="composer" id="composer" novalidate>
       <div class="quick" id="quick" role="group" aria-label="Quick replies">${QUICK.map((text) => `<button type="button">${text}</button>`).join('')}</div>
       <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" multiple hidden>
+      <div class="replying" id="replying" hidden></div>
       <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach files</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   watchReactions(chat, $('thread'), toast);
   watchSession(chat);
@@ -228,6 +308,26 @@ async function showThread(main, me, course, toast) {
     $('pick').classList.toggle('on', Boolean(number));
   };
   $('about').addEventListener('change', (event) => { event.stopPropagation(); mark(); });
+  // The message being answered waits above the box until it is sent or closed.
+  chat.answer = (id) => {
+    const m = chat.messages?.find((message) => message.id === id);
+    const stick = atBottom();
+    chat.reply = m ? id : null;
+    $('replying').hidden = !m;
+    $('replying').innerHTML = m ? `<span class="quote"><span class="sr">Replying to </span>${quoteHtml(chat, { mine: m.mine, text: brief(m.body) })}</span><button type="button" aria-label="Cancel reply">✕</button>` : '';
+    if (stick) toBottom(); // the newest message stays in view above the quote
+    if (m) box.focus({ preventScroll: true });
+  };
+  $('replying').addEventListener('click', (event) => {
+    if (!event.target.closest('button')) return;
+    event.stopPropagation();
+    chat.answer(null);
+    box.focus();
+  });
+  box.addEventListener('keydown', (event) => { if (event.key === 'Escape' && chat.reply) chat.answer(null); });
+  watchSwipes($('thread'), chat.answer);
+  // Sent: the quote goes, unless another message was chosen meanwhile.
+  const answered = (reply) => { if (open === chat && chat.reply === reply) chat.answer(null); };
   let files = []; // { file, picture, text }: text is its line in the message, once it is in Drive
   let sending = false;
   const showFiles = () => {
@@ -292,7 +392,9 @@ async function showThread(main, me, course, toast) {
     event.stopPropagation();
     button.disabled = true;
     try {
-      await call('/api/chat', { course, body: button.textContent });
+      const { reply } = chat;
+      await call('/api/chat', { course, body: button.textContent, reply });
+      answered(reply);
       playSound('sent');
       await refresh(chat, true);
     } catch {
@@ -323,12 +425,14 @@ async function showThread(main, me, course, toast) {
     try {
       const about = Number($('about').value) || null;
       const sent = [...files];
+      const { reply } = chat;
       if (sent.length) {
         sending = true;
         showFiles();
         await saveFiles();
       }
-      await call('/api/chat', { course, body: [sent.map((f) => f.text).join('\n'), body].filter(Boolean).join('\n\n'), about });
+      await call('/api/chat', { course, body: [sent.map((f) => f.text).join('\n'), body].filter(Boolean).join('\n\n'), about, reply });
+      answered(reply);
       sending = false;
       playSound('sent');
       pasted = 0;
@@ -350,6 +454,7 @@ async function showThread(main, me, course, toast) {
     const data = await call(`/api/chat?open=${encodeURIComponent(course)}&first=1`);
     if (open !== chat) return;
     other = { ...other, ...Object.fromEntries(Object.entries(data.with ?? {}).filter(([, v]) => v)) };
+    chat.name = other.name || 'Mentee';
     $('chat-face').innerHTML = face(other);
     $('clip').hidden = !data.files;
     if (data.assignments?.length) {

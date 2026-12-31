@@ -63,10 +63,13 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
     if (!chat) return json(404, { error: 'no_chat' });
     await arrived(chat.email);
     await query('UPDATE messages SET read_at = now() WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [chat.email, mine]);
-    const rows = await query('SELECT id, from_mentor, body, about, at, delivered_at, read_at, mentor_reaction, mentee_reaction FROM (SELECT * FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 200) recent ORDER BY id', [chat.email]);
+    const rows = await query(`SELECT m.id, m.from_mentor, m.body, m.about, m.at, m.delivered_at, m.read_at, m.mentor_reaction, m.mentee_reaction,
+      q.id AS quote, q.from_mentor AS quote_mentor, q.body AS quote_body
+      FROM (SELECT * FROM messages WHERE mentee = $1 ORDER BY id DESC LIMIT 200) m LEFT JOIN messages q ON q.id = m.reply_to AND q.mentee = m.mentee ORDER BY m.id`, [chat.email]);
     // Only your own messages say how far they have got.
-    const body = { messages: rows.map(({ from_mentor: fromMentor, delivered_at: delivered, read_at: read, mentor_reaction: byMentor, mentee_reaction: byMentee, ...row }) => {
-      const m = { ...row, reaction: (mine ? byMentor : byMentee) ?? null, theirs: (mine ? byMentee : byMentor) ?? null };
+    const body = { messages: rows.map(({ from_mentor: fromMentor, delivered_at: delivered, read_at: read, mentor_reaction: byMentor, mentee_reaction: byMentee, quote, quote_mentor: quoteMentor, quote_body: quoteBody, ...row }) => {
+      const m = { ...row, reaction: (mine ? byMentor : byMentee) ?? null, theirs: (mine ? byMentee : byMentor) ?? null,
+        reply: quote ? { id: quote, mine: quoteMentor === mine, text: previewOf(quoteBody).slice(0, 200) } : null };
       return fromMentor === mine ? { ...m, mine: true, status: read ? 'seen' : delivered ? 'received' : 'sent' } : { ...m, mine: false };
     }) };
     // Asked for once, when the chat opens: who is on the other side, and what a message can be tagged with.
@@ -86,14 +89,15 @@ export async function POST(request, { mail = send, push = notify } = {}) {
   const user = who(request);
   if (!user) return json(401, { error: 'signed_out' });
   if (!sameOrigin(request)) return json(403, { error: 'forbidden' });
-  const { course, body, about = null, react, reaction = null } = await request.json().catch(() => ({}));
+  const { course, body, about = null, react, reaction = null, reply = null } = await request.json().catch(() => ({}));
   if (react !== undefined) return setReaction(user, course, react, reaction);
   const text = String(body ?? '').trim();
-  if (!text || text.length > 8000 || text.replace(FILES, '').trim().length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100))) return json(400, { error: 'bad_request' });
+  if (!text || text.length > 8000 || text.replace(FILES, '').trim().length > 4000 || (about !== null && !(Number.isInteger(about) && about > 0 && about < 100)) || (reply !== null && !(Number.isInteger(reply) && reply > 0 && reply < 2 ** 31))) return json(400, { error: 'bad_request' });
   const chat = thread(user, course);
   if (!chat) return json(404, { error: 'no_chat' });
   try {
-    return await deliver(user, chat, about, async () => ({ text, preview: previewOf(text) }), { mail, push });
+    if (reply && !(await query('SELECT 1 FROM messages WHERE id = $1 AND mentee = $2', [reply, chat.email])).length) return json(404, { error: 'no_message' });
+    return await deliver(user, chat, about, async () => ({ text, preview: previewOf(text) }), { mail, push, reply });
   } catch (error) {
     console.error('chat', error.message);
     return json(502, { error: 'unknown' });
@@ -116,13 +120,13 @@ async function setReaction(user, course, id, reaction) {
 }
 
 // Saves a message and tells the other person. `content` runs only once the sender is under the limit.
-export async function deliver(user, chat, about, content, { mail = send, push = notify } = {}) {
+export async function deliver(user, chat, about, content, { mail = send, push = notify, reply = null } = {}) {
   const mine = user.role === 'mentor';
   const [{ count }] = await query("SELECT count(*)::int AS count FROM messages WHERE mentee = $1 AND from_mentor = $2 AND at > now() - interval '1 minute'", [chat.email, mine]);
   if (count >= 20) return json(429, { error: 'busy' });
   const { text, preview } = await content();
   const [{ unread }] = await query('SELECT count(*)::int AS unread FROM messages WHERE mentee = $1 AND from_mentor = $2 AND read_at IS NULL', [chat.email, mine]);
-  const [saved] = await query('INSERT INTO messages (mentee, from_mentor, body, about) VALUES ($1, $2, $3, $4) RETURNING id, body, about, at', [chat.email, mine, text, about]);
+  const [saved] = await query('INSERT INTO messages (mentee, from_mentor, body, about, reply_to) VALUES ($1, $2, $3, $4, $5) RETURNING id, body, about, at', [chat.email, mine, text, about, reply]);
   const from = mine ? 'Akshay' : (await person(chat.email)).name || 'your mentee';
   const to = mine ? chat.email : mentorEmail();
   // A failed notification must not look like a failed message.

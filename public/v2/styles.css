@@ -459,6 +459,28 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .r-smile { background: #EEE7FB; color: #6D3FC4; }
 :is(.r-up, .r-down, .r-heart) svg { fill: color-mix(in srgb, currentColor 20%, transparent); }
 .react-key:focus-visible { position: static; width: auto; height: auto; clip-path: none; align-self: flex-start; font-size: 12px; }
+.reactions .reply-key { background: var(--db-surface-muted); color: var(--db-text); }
+
+/* Replies: the quote in a bubble and above the box, and the arrow a swipe uncovers */
+.quote { display: block; width: 100%; padding: 6px 10px 7px; border: 0; border-left: 3px solid var(--db-cobalt); border-radius: 10px; background: rgb(15 23 42 / .07); color: inherit; font: inherit; font-size: 13px; line-height: 1.4; text-align: left; overflow-wrap: anywhere; }
+.bubble .quote { margin-bottom: 7px; cursor: pointer; }
+.quote b { display: block; color: #1D4ED8; font-weight: 600; }
+.quote > span:not(.sr) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: pre-line; opacity: .8; }
+.replying { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 8px; padding: 8px 6px 8px 8px; border-radius: 18px; background: var(--db-surface-muted); }
+.replying[hidden] { display: none; }
+.replying .quote { flex: 1; min-width: 0; }
+.replying > button { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--db-slate); cursor: pointer; }
+.bubble p { touch-action: pan-y; }
+.msg { position: relative; transition: translate .18s ease; }
+.msg.swiping { transition: none; -webkit-user-select: none; user-select: none; }
+.thread:has(.swiping) { overflow-x: clip; }
+.swipe-mark { position: absolute; top: 50%; right: calc(100% + 10px); display: grid; place-items: center; width: 34px; height: 34px; translate: 0 -50%; border-radius: 50%; background: var(--db-surface-muted); color: var(--db-text); opacity: 0; }
+.me .swipe-mark { right: auto; left: calc(100% + 10px); }
+.msg.found .bubble p { animation: found 1.4s ease; }
+@keyframes found { 25%, 60% { box-shadow: 0 0 0 3px var(--db-cobalt); } }
+@media (prefers-reduced-motion: reduce) { .msg { transition: none; } }
+[data-theme="dark"] .quote { background: rgb(255 255 255 / .08); }
+[data-theme="dark"] .quote b { color: #A9C4FF; }
 .chatting .toast { bottom: 90px; }
 
 /* Scheduling: a floating pill above the nav bar, and its form */

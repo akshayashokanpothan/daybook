@@ -46,6 +46,15 @@ test('each side can react to a message in their own chat, change it and take it 
   assert.equal(await post('a@x.com', { react: first.id, reaction: 'poop' }), 400);
 });
 
+test('a reply carries the message it answers, only within its own chat', async () => {
+  const [first] = (await get('a@x.com', '?open=course-aaaaaaaa')).messages;
+  assert.equal(await post('mentor@x.com', { course: 'course-aaaaaaaa', body: 'Hi there', reply: first.id }), 200);
+  assert.deepEqual((await get('a@x.com', '?open=course-aaaaaaaa')).messages.at(-1).reply, { id: first.id, mine: true, text: 'Hello' });
+  assert.deepEqual((await get('mentor@x.com', '?open=course-aaaaaaaa')).messages.at(-1).reply, { id: first.id, mine: false, text: 'Hello' });
+  assert.equal(await post('b@x.com', { body: 'x', reply: first.id }), 404);
+  assert.equal(await post('a@x.com', { body: 'x', reply: 'y' }), 400);
+});
+
 test('empty, oversized, cross-site and stranger messages are refused', async () => {
   assert.equal(await post('a@x.com', { body: '  ' }), 400);
   assert.equal(await post('a@x.com', { body: 'x'.repeat(4001) }), 400);
