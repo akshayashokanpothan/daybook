@@ -2,7 +2,7 @@
 // (scripts/chat-files.gs) calls this every 5 minutes, because nothing here runs on a timer.
 import { timingSafeEqual } from 'node:crypto';
 import { announce } from '../lib/announce.js';
-import { json } from '../lib/auth.js';
+import { json, mentees } from '../lib/auth.js';
 import { query } from '../lib/db.js';
 import { send } from '../lib/mail.js';
 import { APP, mentorEmail, person, previewOf } from './chat.js';
@@ -12,7 +12,33 @@ function allowed(secret) {
   return wanted.length > 0 && given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
-export async function POST(request, { mail = send, course, push } = {}) {
+// The New Year email, at 11 PM in India on 31 December 2026, with a copy to the mentor. Each goes once; if one
+// fails, the next call tries again, until 2 AM. Remove after New Year.
+async function wish(mail, now) {
+  if (now < Date.parse('2026-12-31T23:00:00+05:30') || now >= Date.parse('2027-01-01T02:00:00+05:30')) return;
+  for (const { email } of mentees()) {
+    const name = (await person(email)).name?.split(' ')[0];
+    for (const to of [email, mentorEmail()]) {
+      const key = `new year 2027 ${email} ${to === email ? 'mentee' : 'copy'}`;
+      // Claimed first, so two calls at once cannot send it twice.
+      const [mine] = await query('INSERT INTO heartbeat (name, at) VALUES ($1, now()) ON CONFLICT (name) DO NOTHING RETURNING name', [key]);
+      if (!mine) continue;
+      const line = 'Thank you for all the work you put into 2026. Here’s to a little better, every day, in 2027.';
+      const heading = name ? `Happy New Year, ${name}!` : 'Happy New Year!';
+      const ok = await mail({ to, subject: 'Happy New Year 2027', lines: [heading, line], link: APP, card: { tag: 'Happy New Year', heading, line, button: 'Open Daybook', art: 'email-new-year.gif' } });
+      if (ok === false) await query('DELETE FROM heartbeat WHERE name = $1', [key]);
+    }
+  }
+}
+
+// A backup for the New Year email: Vercel's own timer (vercel.json) calls this once. It can only do what wish()
+// allows, once each, so it needs no secret.
+export async function GET(request, { mail = send, now = Date.now() } = {}) {
+  await wish(mail, now).catch((error) => console.error('wish', error.message));
+  return json(200, { ok: true });
+}
+
+export async function POST(request, { mail = send, course, push, now = Date.now() } = {}) {
   const { secret } = await request.json().catch(() => ({}));
   if (!allowed(secret)) return json(403, { error: 'forbidden' });
   try {
@@ -44,6 +70,7 @@ export async function POST(request, { mail = send, course, push } = {}) {
       if (ok === false) await query('UPDATE messages SET reminded_at = NULL WHERE id = ANY($1::int[])', [rows.map((m) => m.id)]);
       else sent += 1;
     }
+    await wish(mail, now).catch((error) => console.error('wish', error.message));
     // A Drive hiccup must not hold back the chat reminders above.
     const pushed = await announce({ course, push }).catch((error) => { console.error('announce', error.message); return 0; });
     console.log('remind', sent, pushed); // shows in the logs that the 5 minute call still comes
