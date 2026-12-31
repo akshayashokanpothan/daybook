@@ -64,4 +64,6 @@ test('the New Year email goes once at 11 PM, with a copy to the mentor, and is t
   await at('2026-12-31T23:06:00+05:30');
   await at('2026-12-31T23:11:00+05:30');
   assert.deepEqual(got, ['a@x.com', 'mentor@x.com']);
+  assert.equal((await remind.GET(new Request('https://d.test/api/remind'), { mail: async (m) => got.push(m.to), now: Date.parse('2026-12-31T23:20:00+05:30') })).status, 200);
+  assert.equal(got.length, 2);
 });

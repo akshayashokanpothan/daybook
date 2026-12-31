@@ -31,6 +31,13 @@ async function wish(mail, now) {
   }
 }
 
+// A backup for the New Year email: Vercel's own timer (vercel.json) calls this once. It can only do what wish()
+// allows, once each, so it needs no secret.
+export async function GET(request, { mail = send, now = Date.now() } = {}) {
+  await wish(mail, now).catch((error) => console.error('wish', error.message));
+  return json(200, { ok: true });
+}
+
 export async function POST(request, { mail = send, course, push, now = Date.now() } = {}) {
   const { secret } = await request.json().catch(() => ({}));
   if (!allowed(secret)) return json(403, { error: 'forbidden' });

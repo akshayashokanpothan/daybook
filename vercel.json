@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
+  "crons": [{ "path": "/api/remind", "schedule": "30 17 31 12 *" }],
   "headers": [
     {
       "source": "/(.*)",
