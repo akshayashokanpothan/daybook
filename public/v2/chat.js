@@ -591,8 +591,9 @@ export function showChat({ main, me, course, setHead, toast }) {
 }
 
 // Said once on each device: messages can be answered one by one. Like the navbar's guide, it counts as said when closed.
-export function tellReplies(me) {
-  try { if (localStorage.getItem('replyTold2')) return; } catch { return; }
+// What comes after it waits for the next visit when the chat is on screen, where the tip takes over.
+export function tellReplies(me, then) {
+  try { if (localStorage.getItem('replyTold2')) return then?.(); } catch { return; }
   const touch = byTouch();
   document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup reply-new" aria-labelledby="reply-head">
     <div class="demo${touch ? '' : ' by-click'}" aria-hidden="true"><div class="demo-row"><i>${REPLY}</i><p>Shall we review it today?</p>${touch ? '' : `<b>${REPLY}</b>`}</div>
@@ -612,7 +613,7 @@ export function tellReplies(me) {
     event.stopPropagation();
     box.close();
     // Straight into the conversation when there is only one.
-    if ('toChat' in button.dataset && (!open || open.list)) location.hash = me.role === 'mentor' && me.mentees.length === 1 ? `#chat/${me.mentees[0].course}` : '#chat';
+    if (!('toChat' in button.dataset)) { if (!open) then?.(); } else if (!open || open.list) location.hash = me.role === 'mentor' && me.mentees.length === 1 ? `#chat/${me.mentees[0].course}` : '#chat';
   });
   box.showModal();
 }

@@ -525,7 +525,7 @@ function monthHtml() {
 
 const row = (badge, title, note, attrs, urgent = false) => `<li><a class="item" ${attrs}><em>${esc(badge)}</em><span><b>${esc(title)}</b><small${urgent ? ' class="urgent"' : ''}>${esc(note)}</small></span>${OUT}</a></li>`;
 
-// The next calls, for the mentor. A mentee finds them under "Up next".
+// The next calls, for the mentor. A mentee has upNextHtml.
 function callsHtml() {
   const rows = comingUp().filter((s) => s.meet).map(({ start, end, meet, course: name }) => row(new Date(start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), name, `${when(start, end)} · Google Meet`, `href="${esc(meet)}" target="_blank" rel="noopener"`));
   return rows.length ? `<h2 class="label">Next call</h2><ul class="list">${rows.join('')}</ul>` : '';
@@ -554,18 +554,7 @@ function upNextHtml() {
     const clock = new Date(start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     return row(clock, name, `${time ? day : 'Happening now'}${meet ? ' · Google Meet' : ''}`, meet ? `href="${esc(meet)}" target="_blank" rel="noopener"` : 'href="#sessions"');
   });
-  const open = (course.assignments ?? []).filter((t) => statusOf(t) !== 'done');
-  if (open.length) {
-    const task = defaultTask(open);
-    rows.push(row(pad(task.number), task.name, dueOf(task) ? `Due ${stamp(dueOf(task))}` : 'Open', 'href="#assignments"', statusOf(task) !== 'open'));
-  }
-  const todo = course.todos?.[0];
-  if (todo) {
-    const done = ticks(todoKey(course.id));
-    const left = todoItems(todo).items.filter((item) => !done.has(item.key)).length;
-    if (left) rows.push(row(String(left), todo.name, `${left} to do`, 'href="#todo"'));
-  }
-  return rows.length ? `<h2 class="label">Up next</h2><ul class="list">${rows.join('')}</ul>` : '';
+  return rows.length ? `<h2 class="label">Next call</h2><ul class="list">${rows.join('')}</ul>` : '';
 }
 
 // Set when signed in: { role, name, picture, course | mentees }.
@@ -593,8 +582,16 @@ function filesTile() {
   return { href: driveFolder(track?.id ?? course.id), note: track ? `${short(describe(track).title)} folder in Drive` : 'Open Drive' };
 }
 
+const TILE_ICONS = {
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />',
+  clip: '<rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" />',
+  list: '<path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />',
+  play: '<circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" />',
+  note: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M8 13h8M8 17h6" />',
+};
+const tile = (tag, attrs, colour, paths, title, note) => `<${tag} class="tile" ${attrs}><i class="t-${colour}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg></i><span><b>${esc(title)}</b><small>${esc(note)}</small></span></${tag}>`;
+
 function tilesHtml() {
-  const tile = (tag, attrs, colour, paths, title, note) => `<${tag} class="tile" ${attrs}><i class="t-${colour}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg></i><span><b>${esc(title)}</b><small>${esc(note)}</small></span></${tag}>`;
   const mentee = menteeFor(course.id);
   const member = team.find((m) => m.course === mentee.course);
   const page = link('mentees', mentee.course);
@@ -606,16 +603,34 @@ function tilesHtml() {
   const recorded = datedDays().filter(({ day }) => day.files.some((f) => f.kind === 'recording')).sort((x, y) => y.time - x.time)[0];
   const recording = recorded?.day.files.find((f) => f.kind === 'recording');
   const chat = lastChat(mentee.course);
-  return `<h2 class="label">Quick access</h2><div class="tiles">
+  return `<h2 class="label" id="part-quick">Quick access</h2><div class="tiles">
     ${tile('button', 'type="button" data-new-session', 'blue', '<path d="M21 12V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7" /><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6" />', 'New session', 'Pick a date and time')}
-    ${tile('a', `href="${link('chat', mentee.course)}" data-chat-tile="${esc(mentee.course)}"`, 'green', '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />', `Message ${mentee.name?.split(' ')[0] || 'mentee'}`, chatNote(chat))}
+    ${tile('a', `href="${link('chat', mentee.course)}" data-chat-tile="${esc(mentee.course)}"`, 'green', TILE_ICONS.chat, `Message ${mentee.name?.split(' ')[0] || 'mentee'}`, chatNote(chat))}
     ${tile('a', `href="${files.href}" target="_blank" rel="noopener"`, 'violet', '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /><path d="M12 17v-6M9 13.5 12 11l3 2.5" />', "Add today's files", files.note)}
-    ${tile('a', `href="${page}" data-part="assignments"`, 'red', '<rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" />', 'Assignments', left === undefined ? 'See where they stand' : left ? `${left} pending` : 'All submitted')}
-    ${tile('a', `href="${page}" data-part="todos"`, 'amber', '<path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />', 'To do list', items.length && !member ? 'See how it is going' : items.length ? `${items.filter((item) => done.has(item.key)).length} of ${items.length} done` : 'Nothing to do yet')}
-    ${recording ? tile('a', openAttrs(recording), 'grey', '<circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" />', 'Latest recording', `${short(describe(recorded.track).title)} · ${shortDate(recorded.time)}`)
-      : tile('a', 'href="#sessions"', 'grey', '<circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" />', 'Recordings', 'None yet')}
+    ${tile('a', `href="${page}" data-part="assignments"`, 'red', TILE_ICONS.clip, 'Assignments', left === undefined ? 'See where they stand' : left ? `${left} pending` : 'All submitted')}
+    ${tile('a', `href="${page}" data-part="todos"`, 'amber', TILE_ICONS.list, 'To do list', items.length && !member ? 'See how it is going' : items.length ? `${items.filter((item) => done.has(item.key)).length} of ${items.length} done` : 'Nothing to do yet')}
+    ${recording ? tile('a', openAttrs(recording), 'grey', TILE_ICONS.play, 'Latest recording', `${short(describe(recorded.track).title)} · ${shortDate(recorded.time)}`)
+      : tile('a', 'href="#sessions"', 'grey', TILE_ICONS.play, 'Recordings', 'None yet')}
   </div>`;
 }
+// The mentee's shortcuts, under the latest session.
+function menteeTilesHtml() {
+  const open = (course.assignments ?? []).filter((t) => statusOf(t) !== 'done');
+  const task = open.length ? defaultTask(open) : null;
+  const due = task && dueOf(task);
+  const todo = course.todos?.[0];
+  const items = todo ? todoItems(todo).items : [];
+  const done = todo ? ticks(todoKey(course.id)) : null;
+  const noted = datedDays().filter(({ day }) => sortFiles(day).notes).sort((x, y) => y.time - x.time)[0];
+  return `<h2 class="label" id="part-quick">Quick access</h2><div class="tiles two">
+    ${tile('a', 'href="#todo"', 'amber', TILE_ICONS.list, 'To do list', items.length ? `${items.filter((item) => done.has(item.key)).length} of ${items.length} done` : 'Nothing to do yet')}
+    ${tile('a', 'href="#assignments"', 'red', TILE_ICONS.clip, 'Submit work', !task ? 'All submitted' : `${pad(task.number)} ${!due ? 'is open' : statusOf(task) === 'late' ? 'is overdue' : `due ${new Date(due).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')}`}`)}
+    ${me ? tile('a', `href="#chat" data-chat-tile="${esc(course.id)}"`, 'green', TILE_ICONS.chat, 'Message Akshay', chatNote(lastChat(course.id))) : ''}
+    ${noted ? tile('a', openAttrs(sortFiles(noted.day).notes), 'blue', TILE_ICONS.note, 'Latest notes', `${short(describe(noted.track).title)} · ${shortDate(noted.time)}`)
+      : tile('a', 'href="#sessions"', 'blue', TILE_ICONS.note, 'Notes', 'None yet')}
+  </div>`;
+}
+
 const chatNote = (chat) => (chat?.unread ? `${chat.unread} new ${chat.unread === 1 ? 'message' : 'messages'}` : chat?.last || 'Open the chat');
 
 // The chat's tile follows the chat itself.
@@ -626,6 +641,12 @@ document.addEventListener('chats', () => {
 
 // A shortcut to one part of a page: which part to go to once that page is drawn.
 let part = '';
+function goToPart() {
+  const heading = part && document.getElementById(`part-${part}`);
+  if (heading) heading.scrollIntoView();
+  if (heading && part === 'quick') heading.nextElementSibling.classList.add('found');
+  part = '';
+}
 main.addEventListener('click', (event) => {
   const tile = event.target.closest('.tile');
   if (!tile) return;
@@ -858,7 +879,7 @@ function renderSignIn() {
 
 function homeHtml(track) {
   setHead('Today', today());
-  return track ? monthHtml() + latestHtml(track) + upNextHtml() : NONE + upNextHtml();
+  return track ? monthHtml() + latestHtml(track) + menteeTilesHtml() + upNextHtml() : NONE + upNextHtml();
 }
 
 // With a title, the block is headed by the course name and has no switcher.
@@ -1066,6 +1087,34 @@ function tellDark() {
     localStorage.setItem('darkTold', '1');
   } catch { return; }
   $('dark-new').showModal();
+}
+
+// Said once on each device: Home has shortcuts now. It comes after the other guides.
+function tellHome() {
+  try { if (localStorage.getItem('homeTold')) return; } catch { return; }
+  const shown = (mentor() ? [['blue', TILE_ICONS.note], ['green', TILE_ICONS.chat], ['red', TILE_ICONS.clip], ['grey', TILE_ICONS.play]] : [['amber', TILE_ICONS.list], ['red', TILE_ICONS.clip], ['green', TILE_ICONS.chat], ['blue', TILE_ICONS.note]])
+    .map(([colour, icon]) => tile('span', '', colour, icon, '', '')).join('');
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup home-new" aria-labelledby="home-head">
+    <div class="demo demo-home" aria-hidden="true">${shown}</div>
+    <h2 id="home-head">Daybook has a new Home</h2>
+    <p class="note">${mentor() ? 'Start a session, message your mentee, add files or check their work, all in one tap.' : 'Your to do list, submissions, chat and latest notes are now one tap away.'}</p>
+    <button type="button" class="btn primary wide" data-to-home>Show me</button><button type="button" class="btn wide">Got it</button></dialog>`);
+  const box = document.querySelector('.home-new');
+  box.addEventListener('close', () => {
+    try { localStorage.setItem('homeTold', '1'); } catch { /* private mode */ }
+    box.remove();
+  });
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    event.stopPropagation();
+    box.close();
+    if (!('toHome' in button.dataset)) return;
+    part = 'quick';
+    if (location.hash.length > 1) location.hash = '';
+    else goToPart();
+  });
+  box.showModal();
 }
 
 function renderProfile() {
@@ -1370,8 +1419,7 @@ window.addEventListener('hashchange', (event) => {
   const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : a === 'chat' ? `chat/${b}` : b ? 'sessions' : a; };
   route();
   if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
-  if (part) document.getElementById(`part-${part}`)?.scrollIntoView();
-  part = '';
+  goToPart();
 });
 
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.
@@ -1442,8 +1490,8 @@ async function start() {
   if (!last) route();
   tellDark();
   // One at a time: the guide waits for the note about the dark.
-  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me)), { once: true });
-  else guide(() => tellReplies(me));
+  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me, tellHome)), { once: true });
+  else guide(() => tellReplies(me, tellHome));
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
