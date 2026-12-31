@@ -25,6 +25,7 @@ export function startRail(tabs) {
   let goal;
   let open = false;
   let frame = 0;
+  let wanted = false; // the guide is due as soon as the bar is there
 
   function draw() {
     const w = SHUT + (OPEN - SHUT) * now.open;
@@ -52,9 +53,11 @@ export function startRail(tabs) {
     // With no page to point at, the bump goes flat where it was.
     goal = { open: open ? 1 : 0, y: on ? middle(on) : now?.y ?? 0, bump: on ? 1 : 0 };
     if (!now || still.matches) { now = goal; draw(); } else run(now, performance.now());
+    if (wanted) guide();
   }
 
-  const set = (value) => { if (open !== value) { open = value; update(); } };
+  let held = false; // the guide keeps it open
+  const set = (value) => { if (open !== (value || held)) { open = value || held; update(); } };
   // A finger has no hover: a tap on a wide tablet just opens the page.
   tabs.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') set(true); });
   tabs.addEventListener('pointerleave', () => set(false));
@@ -68,4 +71,36 @@ export function startRail(tabs) {
   wide.addEventListener('change', update);
   addEventListener('resize', update);
   update();
+
+  // Said once on each device, the first time Daybook opens on a wide screen: where the navbar is now.
+  // It counts as said when it is closed, so a refresh in the middle shows it again.
+  function guide() {
+    wanted = false;
+    const said = () => { try { return localStorage.getItem('railTold'); } catch { return true; } };
+    if (said()) return;
+    document.body.insertAdjacentHTML('beforeend', `<div class="guide"><section role="dialog" aria-labelledby="guide-head">
+      <h2 id="guide-head">Your navbar is now on the left</h2>
+      <ul><li>Point at the bar and it opens with the names.</li><li>The bump shows the page you are on.</li><li>Join appears here when a session is coming up.</li></ul>
+      <button type="button" class="btn primary">Got it</button></section></div>`);
+    const box = document.querySelector('.guide');
+    const before = document.activeElement;
+    held = true;
+    set(true);
+    const stop = new AbortController();
+    const close = () => {
+      stop.abort();
+      try { localStorage.setItem('railTold', '1'); } catch { /* private mode */ }
+      held = false;
+      box.remove();
+      set(tabs.matches(':hover'));
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+    box.querySelector('button').addEventListener('click', close);
+    tabs.addEventListener('click', close, { signal: stop.signal });
+    addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); }, { signal: stop.signal });
+    // Made narrow, the bar is at the bottom again and there is nothing to point at.
+    wide.addEventListener('change', () => { stop.abort(); held = false; open = false; box.remove(); wanted = true; update(); }, { signal: stop.signal });
+    box.querySelector('button').focus({ preventScroll: true });
+  }
+  return () => { wanted = true; update(); };
 }

@@ -1358,6 +1358,8 @@ function signedIn(user) {
   $('profile').querySelector('img').src = me.picture || '/avatar.svg';
 }
 
+let guide; // shows where the navbar is, once
+
 async function start() {
   // Never a blank screen while waiting: the last person's saved pages, or else the loading screen.
   const last = lastUser();
@@ -1380,13 +1382,16 @@ async function start() {
   syncPush();
   if (!last) route();
   tellDark();
+  // One at a time: the guide waits for the note about the dark.
+  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(), { once: true });
+  else guide();
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { startRail($('tabs')); start(); }
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { guide = startRail($('tabs')); start(); }
 else if (!sessionStorage.getItem('healed7')) {
   sessionStorage.setItem('healed7', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());
