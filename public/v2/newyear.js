@@ -116,6 +116,31 @@ export function decorate() {
     string.innerHTML = crackers(width);
   }).observe(string);
   play(canvas, HEAD, SHOW);
+  if (!still.matches) addEventListener('pointerdown', spark, { capture: true, passive: true });
+}
+
+// A little cracker goes off wherever a finger or the mouse presses. It never takes the tap itself.
+function spark({ clientX, clientY }) {
+  if (document.querySelectorAll('.ny-tap').length > 5) return;
+  const colours = Object.values(dark() || document.querySelector('.ny-hello') ? NIGHT : DAY);
+  const turn = Math.random() * 6;
+  const rays = Array.from({ length: 14 }, (_, i) => {
+    const angle = turn + i / 14 * 2 * Math.PI;
+    const far = i % 2 ? 26 : 38 + Math.random() * 6;
+    const [x, y] = [Math.cos(angle), Math.sin(angle)];
+    const colour = colours[i % colours.length];
+    return `<path pathLength="1" d="M${x * 6} ${y * 6}L${x * far} ${y * far}" stroke="${colour}"/><circle cx="${x * far}" cy="${y * far}" r="1.8" fill="${colour}"/>`;
+  }).join('');
+  const box = document.createElement('div');
+  box.className = 'ny-tap';
+  box.setAttribute('aria-hidden', 'true');
+  box.style.cssText = `left:${clientX - 50}px;top:${clientY - 50}px`;
+  box.innerHTML = `<svg viewBox="-50 -50 100 100" width="100" height="100">${rays}</svg>`;
+  // As a popover it shows above an open pop-up too; an older browser draws it under one.
+  if (box.showPopover) box.popover = 'manual';
+  document.body.append(box);
+  box.showPopover?.();
+  setTimeout(() => box.remove(), 650);
 }
 
 // The greeting fills the screen once on each device. It counts as seen when it is closed.
