@@ -4,7 +4,6 @@
 import { pixel } from './pixel.js';
 
 const LOOP = 4200; // ms, the time in which each firework goes off once
-const SHOW = 3 * LOOP; // on a page they stop after this, to save battery
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const dark = () => document.documentElement.dataset.theme === 'dark';
 
@@ -63,8 +62,9 @@ function draw(c, w, h, bursts, t, colours) {
   }
 }
 
-// Runs until it has shown for `ms`, or its canvas has gone. Nothing is drawn while the page is hidden.
-function play(canvas, bursts, ms, night) {
+// Runs non-stop until its canvas has gone. To save battery it draws 30 times a second at most, and
+// nothing while it is out of sight: scrolled away, inside a chat, or Daybook in the background.
+function play(canvas, bursts, night) {
   const c = canvas.getContext('2d');
   const paint = (t) => {
     const [w, h] = [canvas.clientWidth, canvas.clientHeight];
@@ -76,14 +76,16 @@ function play(canvas, bursts, ms, night) {
   };
   if (still.matches) { paint(1.7); return; }
   let began;
+  let drawn = 0;
   const step = (time) => {
     began ??= time;
     if (!canvas.isConnected) return;
-    if (time - began >= ms) { c.clearRect(0, 0, canvas.width, canvas.height); return; }
+    requestAnimationFrame(step);
+    if (time - drawn < 30 || canvas.getBoundingClientRect().bottom <= 0) return;
+    drawn = time;
     const t = (time - began) / LOOP;
     // The first loop starts empty; after that every firework repeats, until the last one has gone out.
     paint(t < 1 ? t : 1 + t % 1);
-    requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -115,7 +117,7 @@ export function decorate() {
     width = Math.round(contentRect.width);
     string.innerHTML = crackers(width);
   }).observe(string);
-  play(canvas, HEAD, SHOW);
+  play(canvas, HEAD);
   if (!still.matches) addEventListener('pointerdown', spark, { capture: true, passive: true });
 }
 
@@ -158,5 +160,5 @@ export function greet(name, then) {
     then();
   });
   box.showModal();
-  play(box.querySelector('canvas'), FULL, Infinity, true);
+  play(box.querySelector('canvas'), FULL, true);
 }
