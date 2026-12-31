@@ -228,7 +228,26 @@ async function showThread(main, me, course, toast) {
     $('chosen').hidden = !file;
     $('chosen').innerHTML = file ? `${card(file.name, note ?? `${size(file.size)} · ready to send`)}<button type="button" id="unpick" aria-label="Remove the file">✕</button>` : '';
     if (file) $('unpick').addEventListener('click', () => { choose(null); $('file').value = ''; });
+    if (!file || !/^image\//.test(file.type)) return;
+    const picture = document.createElement('img');
+    picture.alt = '';
+    picture.onload = () => URL.revokeObjectURL(picture.src);
+    picture.onerror = () => picture.remove();
+    picture.src = URL.createObjectURL(file);
+    $('chosen').prepend(picture);
   };
+  // A pasted picture waits above the box like an attached file. Text copied with a picture of itself, as from
+  // a spreadsheet, still pastes as text.
+  box.addEventListener('paste', async (event) => {
+    const image = [...event.clipboardData?.files ?? []].find((f) => f.type.startsWith('image/'));
+    if (!image || $('clip').hidden || event.clipboardData.getData('text/plain')) return;
+    event.preventDefault();
+    if ($('composer').querySelector('.send').disabled) return toast('Wait for the last one to send, then paste again.');
+    const ready = await pastedImage(image).catch(() => null);
+    if (open !== chat) return;
+    if (ready) choose(ready);
+    else toast('That picture could not be added. Save it and attach it instead.');
+  });
   // A quick reply is sent as it is; anything half typed stays in the box.
   $('quick').addEventListener('click', async (event) => {
     const button = event.target.closest('button');
@@ -326,6 +345,36 @@ async function showList(main, me) {
   } catch {
     main.innerHTML = '<p class="note">Chats could not be loaded. Check your connection.</p>';
   }
+}
+
+const loadImage = (blob) => new Promise((resolve, reject) => {
+  const image = new Image();
+  image.onload = () => resolve(image);
+  image.onerror = reject;
+  image.src = URL.createObjectURL(blob);
+});
+
+// A pasted picture as a file to send. The clipboard calls everything "image.png", so it is named after the time.
+// One that is too big, or of a kind the chat does not take, is redrawn as a JPEG that fits.
+async function pastedImage(blob) {
+  const name = `Pasted image ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(':', '.')}`;
+  const kind = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }[blob.type];
+  if (kind && blob.size <= LIMIT) return new File([blob], `${name}.${kind}`, { type: blob.type });
+  const image = await loadImage(blob);
+  URL.revokeObjectURL(image.src);
+  for (const longest of [3200, 2400, 1600]) {
+    const scale = Math.min(1, longest / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    const paint = canvas.getContext('2d');
+    paint.fillStyle = '#fff';
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    paint.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', .9));
+    if (jpeg && jpeg.size <= LIMIT) return new File([jpeg], `${name}.jpg`, { type: 'image/jpeg' });
+  }
+  throw new Error('too_big');
 }
 
 // #chat is the mentee's chat or the mentor's list; #chat/<course> is one of the mentor's chats.

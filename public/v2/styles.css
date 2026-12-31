@@ -317,6 +317,8 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .pick[hidden] + .clip[hidden] + textarea { padding-left: 13px; }
 .picked-file, .filecard { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
 .picked-file { margin-bottom: 8px; padding: 10px 12px; border-radius: 18px; background: #E8F0FE; }
+.picked-file img { flex: none; width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+.picked-file img + .doc { display: none; }
 .doc { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--db-surface); color: #1D4FD7; }
 .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .what b { display: block; font-size: 14px; line-height: 1.35; }
