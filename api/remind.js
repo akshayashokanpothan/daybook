@@ -46,6 +46,7 @@ export async function POST(request, { mail = send, course, push } = {}) {
     }
     // A Drive hiccup must not hold back the chat reminders above.
     const pushed = await announce({ course, push }).catch((error) => { console.error('announce', error.message); return 0; });
+    console.log('remind', sent, pushed); // shows in the logs that the 5 minute call still comes
     return json(200, { sent, pushed });
   } catch (error) {
     console.error('remind', error.message);
