@@ -108,11 +108,23 @@ export function showUnread(count) {
   $('chat').setAttribute('aria-label', count ? `Chat, ${count} unread` : 'Chat');
 }
 
+// Each chat's newest line and unread count, for the mentor's Home.
+let known = [];
+export const lastChat = (course) => known.find((c) => c.course === course);
+function keepChats(chats) {
+  known = chats ?? [];
+  document.dispatchEvent(new Event('chats'));
+}
+
 // The dot on the chat button. Checked on page changes, at most once a minute.
 export async function checkUnread(force = false) {
   if (!force && Date.now() - checkedAt < 60_000) return;
   checkedAt = Date.now();
-  try { showUnread((await call('/api/chat')).unread); } catch { /* shows next time */ }
+  try {
+    const { unread, chats } = await call('/api/chat');
+    showUnread(unread);
+    keepChats(chats);
+  } catch { /* shows next time */ }
 }
 
 export function leaveChat() {
@@ -522,6 +534,7 @@ async function showList(main, me) {
     const { chats, unread } = await call('/api/chat');
     if (open !== list) return;
     showUnread(unread);
+    keepChats(chats);
     $('subtitle').textContent = unread ? `${unread} unread` : 'All read';
     main.innerHTML = `${notifyHtml()}<ul class="list chats">${chats.map((c) => {
       const mentee = me.mentees.find((m) => m.course === c.course);

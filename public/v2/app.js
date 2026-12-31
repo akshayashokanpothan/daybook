@@ -3,7 +3,7 @@ import COURSES from '../courses.js';
 import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
-import { checkUnread, leaveChat, showChat, tellReplies } from './chat.js';
+import { checkUnread, leaveChat, showChat, lastChat, tellReplies } from './chat.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
@@ -577,14 +577,71 @@ const mentor = () => me?.role === 'mentor';
 
 const face = (person) => `<img class="face" src="${esc(person?.picture || '/avatar.svg')}" alt="" referrerpolicy="no-referrer">`;
 
+// The mentor's shortcuts, each with where things stand. They are about the mentee whose course is open.
+const short = (name) => name.match(/\bU[XI]\b/)?.[0] ?? name;
+const driveFolder = (id) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}?authuser=${encodeURIComponent(me.email)}`;
+
+// Today's session folder; when both courses have one, the course of the next call. Before it is made, the course's own folder.
+function filesTile() {
+  const now = new Date().setHours(0, 0, 0, 0);
+  const next = short(comingUp()[0]?.course ?? '');
+  const mine = (track) => short(describe(track).title) === next;
+  const days = datedDays().filter(({ day, time }) => day.folder && time === now);
+  const day = days.find(({ track }) => mine(track)) ?? days[0];
+  if (day) return { href: driveFolder(day.day.folder), note: `${short(describe(day.track).title)} · Day ${day.day.n} in Drive` };
+  const track = course.tracks.find(mine) ?? latestTrack();
+  return { href: driveFolder(track?.id ?? course.id), note: track ? `${short(describe(track).title)} folder in Drive` : 'Open Drive' };
+}
+
+function tilesHtml() {
+  const tile = (tag, attrs, colour, paths, title, note) => `<${tag} class="tile" ${attrs}><i class="t-${colour}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg></i><span><b>${esc(title)}</b><small>${esc(note)}</small></span></${tag}>`;
+  const mentee = menteeFor(course.id);
+  const member = team.find((m) => m.course === mentee.course);
+  const page = link('mentees', mentee.course);
+  const left = member?.tasks?.filter((t) => !member.submissions.some((s) => s.assignment === t.id)).length;
+  const todo = course.todos?.[0];
+  const items = todo ? todoItems(todo).items : [];
+  const done = todo ? ticks(todoKey(course.id)) : null;
+  const files = filesTile();
+  const recorded = datedDays().filter(({ day }) => day.files.some((f) => f.kind === 'recording')).sort((x, y) => y.time - x.time)[0];
+  const recording = recorded?.day.files.find((f) => f.kind === 'recording');
+  const chat = lastChat(mentee.course);
+  return `<h2 class="label">Quick access</h2><div class="tiles">
+    ${tile('button', 'type="button" data-new-session', 'blue', '<path d="M21 12V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7" /><path d="M16 2v4M8 2v4M3 10h18M19 16v6M16 19h6" />', 'New session', 'Pick a date and time')}
+    ${tile('a', `href="${link('chat', mentee.course)}" data-chat-tile="${esc(mentee.course)}"`, 'green', '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />', `Message ${mentee.name?.split(' ')[0] || 'mentee'}`, chatNote(chat))}
+    ${tile('a', `href="${files.href}" target="_blank" rel="noopener"`, 'violet', '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /><path d="M12 17v-6M9 13.5 12 11l3 2.5" />', "Add today's files", files.note)}
+    ${tile('a', `href="${page}" data-part="assignments"`, 'red', '<rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" />', 'Assignments', left === undefined ? 'See where they stand' : left ? `${left} pending` : 'All submitted')}
+    ${tile('a', `href="${page}" data-part="todos"`, 'amber', '<path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />', 'To do list', items.length && !member ? 'See how it is going' : items.length ? `${items.filter((item) => done.has(item.key)).length} of ${items.length} done` : 'Nothing to do yet')}
+    ${recording ? tile('a', openAttrs(recording), 'grey', '<circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" />', 'Latest recording', `${short(describe(recorded.track).title)} · ${shortDate(recorded.time)}`)
+      : tile('a', 'href="#sessions"', 'grey', '<circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4z" />', 'Recordings', 'None yet')}
+  </div>`;
+}
+const chatNote = (chat) => (chat?.unread ? `${chat.unread} new ${chat.unread === 1 ? 'message' : 'messages'}` : chat?.last || 'Open the chat');
+
+// The chat's tile follows the chat itself.
+document.addEventListener('chats', () => {
+  const tile = main.querySelector('[data-chat-tile]');
+  if (tile) tile.querySelector('small').textContent = chatNote(lastChat(tile.dataset.chatTile));
+});
+
+// A shortcut to one part of a page: which part to go to once that page is drawn.
+let part = '';
+main.addEventListener('click', (event) => {
+  const tile = event.target.closest('.tile');
+  if (!tile) return;
+  part = tile.dataset.part ?? '';
+  if ('newSession' in tile.dataset) { if (canSchedule) openSession(); else toast('Scheduling is not ready yet. Try again in a moment.'); }
+});
+
 function reviewHtml() {
-  setHead('Review', today());
-  if (teamLoading) return `<p class="note" role="status">Loading your mentees' work.</p>${callsHtml()}`;
+  setHead('Home', today());
+  if (teamLoading) return `${tilesHtml()}${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
-  return `${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
+  return `${requestsHtml()}<section class="panel waiting"><b>Waiting for you</b><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
+    ${tilesHtml()}
     ${pending.length ? `<h2 class="label">Still pending</h2><ul class="list">${pending.map((t) => row(pad(t.number), t.name, `${t.mentee.name} · ${t.due ? `due ${stamp(t.due)}` : 'open'}`, `href="${link('mentees', t.mentee.course)}"`, t.due && Date.parse(t.due) - Date.now() < SOON)).join('')}</ul>` : ''}
     ${callsHtml()}`;
 }
@@ -622,7 +679,7 @@ function menteeHtml() {
       : `<li><div class="item">${inner}</div></li>`;
   }).join('');
   const done = ticks(todoKey(course.id));
-  const todos = (course.todos ?? []).map((todo) => `<h2 class="label">${esc(todo.name)}</h2><ul class="list">${todoItems(todo).items.map((item) => `<li><div class="item"><span><b>${esc(item.text)}</b></span>${state(done.has(item.key))}</div></li>`).join('')}</ul>`).join('');
+  const todos = (course.todos ?? []).map((todo, i) => `<h2 class="label"${i ? '' : ' id="part-todos"'}>${esc(todo.name)}</h2><ul class="list">${todoItems(todo).items.map((item) => `<li><div class="item"><span><b>${esc(item.text)}</b></span>${state(done.has(item.key))}</div></li>`).join('')}</ul>`).join('');
   const held = doneSet(course.id);
   const sessions = course.tracks.map((track) => `<section class="panel">${progressHtml(track, describe(track).title)}</section>
     <ol class="list sessions">${track.days.filter((day) => day.files.length).reverse().map((day) => {
@@ -631,7 +688,7 @@ function menteeHtml() {
     return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
   }).join('')}</ol>`).join('');
   return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
-    ${assignments ? `<h2 class="label">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
+    ${assignments ? `<h2 class="label" id="part-assignments">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
 }
 
 // The mentor's Sessions page: the calls ahead and every day's files. No ticks, those belong to the mentee.
@@ -656,8 +713,8 @@ function mentorNav() {
   tabs.classList.add('mentor');
   const nav = tabs.querySelector('nav');
   const icon = (paths) => `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-  const review = nav.querySelector('[data-page="assignments"] svg').outerHTML;
-  nav.innerHTML = `<a href="#" data-page="home">${review}<span>Review</span></a>
+  const home = nav.querySelector('[data-page="home"] svg').outerHTML;
+  nav.innerHTML = `<a href="#" data-page="home">${home}<span>Home</span></a>
     <a href="#mentees" data-page="mentees">${icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />')}<span>Mentees</span></a>
     <a href="#sessions" data-page="sessions">${icon('<rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />')}<span>Sessions</span></a>`;
 }
@@ -1313,6 +1370,8 @@ window.addEventListener('hashchange', (event) => {
   const pageOf = (url) => { const [a, b] = new URL(url).hash.slice(1).split('/'); return PAGES[a] || a === 'profile' ? a : a === 'chat' ? `chat/${b}` : b ? 'sessions' : a; };
   route();
   if (pageOf(event.oldURL) !== pageOf(event.newURL)) scrollTo(0, 0);
+  if (part) document.getElementById(`part-${part}`)?.scrollIntoView();
+  part = '';
 });
 
 // A phone can keep an older copy of the page than of this script. Drop the copies and load once more.

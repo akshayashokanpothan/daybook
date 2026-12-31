@@ -49,6 +49,7 @@ test('builds tracks and days, follows shortcuts, hides locked folders', async ()
   const { title, date, description } = course.tracks[0].days[1];
   assert.deepEqual([title, date, description], ['Personas', '22nd Dec', 'Who we design for.']);
   assert.equal(course.tracks[1].days[0].files[0].group, 'Homework');
+  assert.ok(course.tracks[1].days[0].folder);
   assert.deepEqual(course.extras.map((f) => f.id), ['w']);
   assert.ok(!JSON.stringify(course).match(/Assignments|Answers/));
   assert.deepEqual(course.assignments, []);

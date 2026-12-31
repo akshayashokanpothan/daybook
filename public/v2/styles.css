@@ -677,3 +677,30 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 .thread:has(.by-touch) { overflow-x: clip; }
 @keyframes coach { 0%, 20%, 70%, 100% { translate: 0; } 42% { translate: var(--way); } }
 @media (prefers-reduced-motion: reduce) { .coached.by-touch { animation: none; } }
+
+/* The mentor's Home: what waits, then the shortcuts */
+.panel.waiting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.waiting small { color: var(--db-slate); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 4px; }
+.tile { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px; border: 1px solid transparent; border-radius: 22px; background: var(--db-surface-muted); color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: scale .12s, border-color .15s; }
+.tile:hover { border-color: var(--db-border); }
+.tile:active { scale: .97; }
+.tile i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; }
+.tile b { display: block; font-size: 15px; font-weight: 600; }
+.tile small { display: block; overflow: hidden; color: var(--db-slate); font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.tile span { display: block; min-width: 0; }
+.t-blue { background: #DBEAFE; color: #1D4ED8; }
+.t-green { background: #E3F5EA; color: #17703F; }
+.t-violet { background: #F1EBFE; color: #6D28D9; }
+.t-red { background: #FCE9ED; color: #B4233F; }
+.t-amber { background: #FEF0D9; color: #96500A; }
+.t-grey { background: #E4E6EB; color: #3F4350; }
+[data-theme="dark"] .t-blue { background: #1B2A4D; color: #A9C4FF; }
+[data-theme="dark"] .t-green { background: #14301F; color: #8BDBA8; }
+[data-theme="dark"] .t-violet { background: #2B2145; color: #C9B2FF; }
+[data-theme="dark"] .t-red { background: #3A1A23; color: #F3A3B3; }
+[data-theme="dark"] .t-amber { background: #3A2C12; color: #F5C97B; }
+[data-theme="dark"] .t-grey { background: #2A2D35; color: #E6E8EE; }
+[id^="part-"] { scroll-margin-top: 16px; }
+@media (min-width: 720px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
