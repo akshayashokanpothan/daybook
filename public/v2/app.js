@@ -872,7 +872,10 @@ const fileRow = (f, i, files) => {
 const otherIcon = (file) => (/record/i.test(file.name) || /video/.test(file.mime ?? '') ? PLAY_ICON : NOTES_ICON);
 
 // Videos to watch after a session, picked by course and date.
-const TUTORIALS = [{ course: /\bUI\b/i, date: /^28(th)? Dec/i, url: 'https://www.youtube.com/watch?v=1SNZRCVNizg' }];
+const TUTORIALS = [
+  { course: /\bUI\b/i, date: /^28(th)? Dec/i, url: 'https://www.youtube.com/watch?v=1SNZRCVNizg' },
+  { course: /\bUI\b/i, date: /^31(st)? Dec/i, url: 'https://www.youtube.com/watch?v=WxSYc5afjDY' },
+];
 function watchHtml(track, day, label, size = '') {
   const video = TUTORIALS.find((v) => v.course.test(track.name) && v.date.test(day.date ?? ''));
   return video ? `<a class="btn ${size} k-watch" href="${video.url}" target="_blank" rel="noopener">${PLAY_ICON}Watch Tutorial<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '';
