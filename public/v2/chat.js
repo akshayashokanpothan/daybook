@@ -450,32 +450,46 @@ async function showThread(main, me, course, toast) {
     button.disabled = false;
   });
 
-  try {
-    const data = await call(`/api/chat?open=${encodeURIComponent(course)}&first=1`);
-    if (open !== chat) return;
-    other = { ...other, ...Object.fromEntries(Object.entries(data.with ?? {}).filter(([, v]) => v)) };
-    chat.name = other.name || 'Mentee';
-    $('chat-face').innerHTML = face(other);
-    $('clip').hidden = !data.files;
-    if (data.assignments?.length) {
-      $('about').insertAdjacentHTML('beforeend', data.assignments.map((a) => `<option value="${a.number}">${pad(a.number)} · ${esc(a.name)}</option>`).join(''));
-      $('pick').hidden = false;
+  // Until the chat has loaded once it is tried again and again, so nobody has to refresh.
+  let ready = false;
+  let told = false;
+  const load = async () => {
+    try {
+      const data = await call(`/api/chat?open=${encodeURIComponent(course)}&first=1`);
+      if (open !== chat) return;
+      ready = true;
+      other = { ...other, ...Object.fromEntries(Object.entries(data.with ?? {}).filter(([, v]) => v)) };
+      chat.name = other.name || 'Mentee';
+      $('chat-face').innerHTML = face(other);
+      $('clip').hidden = !data.files;
+      hear(chat, data.messages);
+      draw(chat, data.messages, true);
+      checkUnread(true);
+    } catch {
+      if (open === chat && !told) toast('Messages are slow to load. Still trying.');
+      told = true;
+      setTimeout(() => { if (open === chat && !ready) load(); }, 1500);
     }
-    hear(chat, data.messages);
-    draw(chat, data.messages, true);
-    checkUnread(true);
-  } catch {
-    toast('Messages could not be loaded.');
-  }
+  };
+  const loadTags = async () => {
+    const { assignments } = await call(`/api/chat?open=${encodeURIComponent(course)}&tags=1`);
+    if (open !== chat || !assignments?.length) return;
+    $('about').insertAdjacentHTML('beforeend', assignments.map((a) => `<option value="${a.number}">${pad(a.number)} · ${esc(a.name)}</option>`).join(''));
+    $('pick').hidden = false;
+  };
+  loadTags().catch(() => {}); // a message can always go without a tag
+  $('thread').innerHTML = '<li class="day">Loading messages</li>';
+  clearInterval(timer);
   timer = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
-    refresh(chat).catch(() => {});
+    if (ready) refresh(chat).catch(() => {});
     watchSession(chat);
   }, 5000);
+  await load();
 }
 
 async function showList(main, me) {
-  main.innerHTML = '<p class="note">Loading chats.</p>';
+  if (!open?.list) main.innerHTML = '<p class="note">Loading chats.</p>';
   const list = (open = { list: true });
   try {
     const { chats, unread } = await call('/api/chat');
@@ -487,7 +501,9 @@ async function showList(main, me) {
       return `<li><a class="item" href="#chat/${esc(c.course)}">${face(mentee)}<span><b>${esc(mentee?.name || 'Mentee')}</b><small>${esc(c.last || 'No messages yet')}</small></span>${c.unread ? `<em class="unread">${c.unread}<span class="sr"> unread</span></em>` : ''}</a></li>`;
     }).join('')}</ul><p class="note">Each mentee has a private chat with you. They cannot see each other.</p>`;
   } catch {
-    main.innerHTML = '<p class="note">Chats could not be loaded. Check your connection.</p>';
+    if (open !== list) return;
+    main.innerHTML = '<p class="note">Chats are slow to load. Still trying.</p>';
+    timer = setTimeout(() => { if (open === list) showList(main, me); }, 3000);
   }
 }
 
@@ -535,7 +551,7 @@ export function showChat({ main, me, course, setHead, toast }) {
 }
 
 // Said once on each device: messages can be answered one by one. Like the navbar's guide, it counts as said when closed.
-export function tellReplies() {
+export function tellReplies(me) {
   try { if (localStorage.getItem('replyTold')) return; } catch { return; }
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup reply-new" aria-labelledby="reply-head">
@@ -554,7 +570,8 @@ export function tellReplies() {
     if (!button) return;
     event.stopPropagation();
     box.close();
-    if ('toChat' in button.dataset && !open) location.hash = '#chat';
+    // Straight into the conversation when there is only one.
+    if ('toChat' in button.dataset && (!open || open.list)) location.hash = me.role === 'mentor' && me.mentees.length === 1 ? `#chat/${me.mentees[0].course}` : '#chat';
   });
   box.showModal();
 }

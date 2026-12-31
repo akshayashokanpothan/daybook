@@ -4,7 +4,9 @@ const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(k
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 
 export async function call(path, body, method = body ? 'POST' : 'GET') {
-  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body),
+    // A read that hangs, as on a phone changing networks, gives up so that it can be tried again.
+    signal: body || !AbortSignal.timeout ? undefined : AbortSignal.timeout(8_000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error ?? 'unknown'), { status: res.status });
   return data;

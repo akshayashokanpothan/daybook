@@ -26,7 +26,7 @@ test('each mentee has a private chat with the mentor, with unread counts and one
   await post('b@x.com', { course: 'course-aaaaaaaa', body: 'Mine' });
   const open = await get('mentor@x.com', '?open=course-aaaaaaaa&first=1');
   assert.deepEqual(open.messages.map((m) => [m.body, m.mine, m.about]), [['Hello', false, 1], ['Are you there?', false, null]]);
-  assert.equal(open.assignments[0].name, 'Mockup');
+  assert.equal((await get('mentor@x.com', '?open=course-aaaaaaaa&tags=1')).assignments[0].name, 'Mockup');
   assert.equal((await get('mentor@x.com')).unread, 1);
 
   assert.equal(await post('mentor@x.com', { course: 'course-aaaaaaaa', body: 'Yes' }), 200);

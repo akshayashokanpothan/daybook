@@ -61,6 +61,8 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
     }
     const chat = thread(user, params.get('open'));
     if (!chat) return json(404, { error: 'no_chat' });
+    // What a message can be tagged with. This reads Drive, which can take seconds, so messages never wait for it.
+    if (params.has('tags')) return json(200, { assignments: (await assignments(chat.course).catch(() => [])).map(({ number, name }) => ({ number, name })) });
     await arrived(chat.email);
     await query('UPDATE messages SET read_at = now() WHERE mentee = $1 AND from_mentor <> $2 AND read_at IS NULL', [chat.email, mine]);
     const rows = await query(`SELECT m.id, m.from_mentor, m.body, m.about, m.at, m.delivered_at, m.read_at, m.mentor_reaction, m.mentee_reaction,
@@ -72,11 +74,10 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
         reply: quote ? { id: quote, mine: quoteMentor === mine, text: previewOf(quoteBody).slice(0, 200) } : null };
       return fromMentor === mine ? { ...m, mine: true, status: read ? 'seen' : delivered ? 'received' : 'sent' } : { ...m, mine: false };
     }) };
-    // Asked for once, when the chat opens: who is on the other side, and what a message can be tagged with.
+    // Asked for once, when the chat opens: who is on the other side, and if files can be sent.
     if (params.has('first')) {
       body.with = await person(mine ? chat.email : mentorEmail());
       body.files = Boolean(process.env.CHAT_UPLOAD_URL && process.env.CHAT_UPLOAD_SECRET);
-      body.assignments = (await assignments(chat.course).catch(() => [])).map(({ number, name }) => ({ number, name }));
     }
     return json(200, body);
   } catch (error) {

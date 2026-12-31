@@ -1383,8 +1383,8 @@ async function start() {
   if (!last) route();
   tellDark();
   // One at a time: the guide waits for the note about the dark.
-  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(tellReplies), { once: true });
-  else guide(tellReplies);
+  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me)), { once: true });
+  else guide(() => tellReplies(me));
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
