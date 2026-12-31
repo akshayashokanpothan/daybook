@@ -946,7 +946,7 @@ function sessionHtml(track, day, done) {
   const newest = newestSession()?.day === day;
   return `<li class="session${newest ? ' newest' : ''}" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
-    <div><h3><span class="sr">${label}: </span>${title}${newest ? ' <span class="newtag">Latest</span>' : ''}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
+    <div><h3><span class="sr">${label}: </span>${title}${newest ? ' <span class="newtag">Latest session</span>' : ''}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
       <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map(fileRow).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
