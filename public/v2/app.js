@@ -7,6 +7,7 @@ import { checkUnread, leaveChat, showChat } from './chat.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
+import { startRail } from './rail.js';
 
 const SAMPLE = 'sample';
 
@@ -475,6 +476,7 @@ function renderHome(page, trackId) {
   showCall();
   $('new-session').hidden = !(mentor() && page === 'sessions' && canSchedule);
   $('tabs').hidden = false;
+  $('tabs').classList.remove('wide-only');
   $('tabs').querySelectorAll('nav a').forEach((a) => (a.dataset.page === (page === 'mentee' ? 'mentees' : page || 'home') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
 }
 
@@ -539,7 +541,9 @@ function showCall() {
   // "Today's UX Session"; a later day is named after it.
   const session = `${next.course.match(/\bU[XI]\b/)?.[0] ?? ''} Session`.trim();
   const label = !time ? `${session} now` : day === 'Today' || day === 'Tomorrow' ? `${day}’s ${session}` : `${session} ${day}`;
-  $('call-when').innerHTML = `${esc(label)}${time ? ` <small>· ${clock}</small>` : ''}`;
+  $('call-when').innerHTML = `<b>${esc(label)}${time ? ` <small><s>· </s>${clock}</small>` : ''}</b>`;
+  // What the shut bar on a wide screen has room for.
+  $('call-when').dataset.short = !time ? 'Now' : day === 'Today' ? clock : new Date(next.start).toLocaleDateString('en-GB', { weekday: 'short' });
   $('call-join').href = next.meet;
 }
 setInterval(showCall, 60_000);
@@ -1009,7 +1013,10 @@ function tellDark() {
 
 function renderProfile() {
   document.title = 'Profile | Daybook';
-  $('tabs').hidden = true;
+  // The bar on the left stays; the one at the bottom of a phone goes.
+  $('tabs').hidden = !me;
+  $('tabs').classList.add('wide-only');
+  $('tabs').querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
   $('profile').hidden = true;
   setHead('Profile', today());
   main.innerHTML = me ? `<div class="profile">${face(me)}<h2>${esc(me.name)}</h2><p>${esc(me.email)}</p>
@@ -1379,7 +1386,7 @@ async function start() {
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) start();
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { startRail($('tabs')); start(); }
 else if (!sessionStorage.getItem('healed7')) {
   sessionStorage.setItem('healed7', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());

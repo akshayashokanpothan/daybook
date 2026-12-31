@@ -193,7 +193,9 @@ async function showThread(main, me, course, toast) {
   let other = mentor ? me.mentees.find((m) => m.course === course) : { name: 'Akshay' };
   document.title = 'Chat | Daybook';
   document.body.classList.add('chatting');
-  $('tabs').hidden = true;
+  $('tabs').hidden = false;
+  $('tabs').classList.add('wide-only');
+  $('tabs').querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
   main.innerHTML = `<header class="chatbar"><a class="round" href="${mentor ? '#chat' : '#'}">${BACK}<span class="sr">Back</span></a><span id="chat-face">${face(other)}</span>
       <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div>
       <div class="call chat-call" id="chat-call" hidden><i aria-hidden="true"></i><span></span><a target="_blank" rel="noopener">Join<span class="sr"> (opens in a new tab)</span></a></div></header>
@@ -333,6 +335,7 @@ export function showChat({ main, me, course, setHead, toast }) {
   if (own) return showThread(main, me, own, toast);
   setHead('Chats');
   $('tabs').hidden = false;
+  $('tabs').classList.remove('wide-only');
   $('tabs').querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
   document.title = 'Chats | Daybook';
   return showList(main, me);

@@ -193,7 +193,9 @@ input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 13
 
 /* Section navbar: a dark island at the bottom of the screen, with the next call on top */
 .tabs { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; z-index: 8; display: grid; grid-template-columns: 4fr 1fr; width: min(360px, 100% - 28px); padding: 7px; border-radius: 30px; background: #111318; color: #fff; box-shadow: 0 18px 40px -10px #11151C73, 0 0 0 1px #ffffff14; }
-.tabs[hidden], .tabs [hidden] { display: none; }
+.tabs[hidden], .tabs [hidden], .rail, .rail-pill, .call a svg { display: none; }
+.call b { font-weight: inherit; }
+.call s { text-decoration: none; }
 .tabs :focus-visible { outline-color: #93C5FD; outline-offset: 0; }
 .call { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin-bottom: 7px; padding: 4px 4px 11px 14px; border-bottom: 1px solid #ffffff17; font-size: 13px; }
 .call i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #60A5FA; box-shadow: 0 0 0 4px #60A5FA33; }
@@ -202,12 +204,12 @@ input[type=checkbox]:checked::after { content: "✓"; color: #fff; font-size: 13
 .call a { display: flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: var(--db-radius-pill); background: #60A5FA; color: #08111F; font-weight: 700; }
 .tabs nav { display: grid; grid-template-columns: repeat(4, 1fr); }
 .tabs nav a, .go { display: flex; align-items: center; justify-content: center; justify-self: center; width: 56px; max-width: 100%; height: 44px; border-radius: var(--db-radius-pill); color: #9AA0AD; }
-.tabs nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabs nav a span, .go span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tabs nav a[aria-current], .go[aria-current] { background: #fff; color: #111318; }
-.tabs:not([hidden]) ~ .foot { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-body:has(.tabs:not([hidden])) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
-body:has(.tabs:not([hidden]) .call:not([hidden])) .foot { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
-body:has(.tabs:not([hidden]) .call:not([hidden])) .toast { bottom: calc(146px + env(safe-area-inset-bottom)); }
+.tabs:not([hidden], .wide-only) ~ .foot { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+body:has(.tabs:not([hidden], .wide-only)) .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
+body:has(.tabs:not([hidden], .wide-only) .call:not([hidden])) .foot { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+body:has(.tabs:not([hidden], .wide-only) .call:not([hidden])) .toast { bottom: calc(146px + env(safe-area-inset-bottom)); }
 
 .face { width: 110px; height: 110px; border-radius: 50%; object-fit: cover; }
 .who img, img.face { flex: none; }
@@ -559,3 +561,36 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 .bonus b { display: block; margin: 4px 0 10px; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 .bonus em { display: inline-block; padding: 6px 14px; border-radius: 99px; background: #fff; color: #0F1D4D; font-size: 12px; font-style: normal; font-weight: 700; }
 .bonus img { flex: none; width: min(128px, 42%); height: auto; }
+
+@media (max-width: 1079px) { .tabs.wide-only { display: none; } }
+
+/* On a wide screen the navbar is a bar on the left edge. rail.js draws its shape and sets --open and --near. */
+@media (min-width: 1080px) {
+  .tabs.tabs:not([hidden]) { --open: 0; top: 50%; bottom: auto; left: 0; translate: 0 -50%; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: calc(60px + 124px * var(--open)); padding: 26px 0; border-radius: 0; background: none; box-shadow: none; }
+  .tabs:has(.call[hidden]) { padding-block: 60px !important; }
+  .rail { position: absolute; top: 0; left: 0; z-index: -1; display: block; overflow: visible; pointer-events: none; filter: drop-shadow(0 10px 20px #11151c33); }
+  .rail path { fill: #111318; }
+  [data-theme="dark"] .rail path { fill: #1C1E24; stroke: #ffffff26; }
+  .rail-pill { position: absolute; left: calc(40px - 28px * var(--open)); z-index: -1; display: block; width: calc(46px + 152px * var(--open)); height: 46px; border-radius: 99px; background: #fff; }
+  .tabs nav { display: contents; }
+  .tabs nav a, .go { --near: 0; position: relative; left: calc(7px + 7px * var(--open) + 33px * var(--near) * (1 - var(--open))); flex: none; justify-content: flex-start; gap: 14px; width: calc(46px + 108px * var(--open)); max-width: none; height: 46px; padding-left: 12.5px; transition: scale .12s, color .2s; }
+  .tabs nav a[aria-current], .go[aria-current] { background: none; }
+  .tabs :is(nav a, .go):not([aria-current]):hover { background: #ffffff17; color: #fff; }
+  .tabs nav a span, .go span { position: static; width: auto; max-width: calc(110px * var(--open)); height: auto; clip-path: none; opacity: var(--open); font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .go { order: 1; }
+  .go i { top: calc(-2px + 15px * var(--open)); right: calc(2px + 10px * var(--open)); }
+  .tabs .call:not([hidden]) { display: contents; }
+  .tabs .call i { display: none; }
+  .tabs .call > span { position: relative; flex: none; order: -1; width: calc(60px + 118px * var(--open)); height: 38px; padding-left: 26px; overflow: hidden; line-height: 19px; }
+  .tabs .call > span::before { content: attr(data-short); position: absolute; inset: 0 auto 0 0; width: 60px; font-size: 12px; font-weight: 600; line-height: 38px; text-align: center; opacity: calc(1 - 2 * var(--open)); }
+  .tabs .call > span b { display: block; width: 156px; font-weight: 600; opacity: calc(2 * var(--open) - 1); }
+  .tabs .call small { display: block; }
+  .tabs .call s { display: none; }
+  .tabs .call a { order: 2; flex: none; justify-content: center; width: calc(40px + 116px * var(--open)); height: 40px; margin: 4px 0 0 calc(10px + 4px * var(--open)); padding: 0; font-size: 14px; }
+  .tabs .call a svg { display: block; flex: none; }
+  .tabs .call a b { max-width: calc(40px * var(--open)); padding-left: calc(8px * var(--open)); overflow: hidden; opacity: var(--open); box-sizing: content-box; }
+  .tabs.tabs:not([hidden]) ~ .foot.foot { padding-bottom: 24px; }
+  body:has(.tabs):has(.tabs) .toast.toast.toast { bottom: 28px; }
+  .chatting .toast.toast.toast.toast { bottom: 90px; }
+  body:has(.tabs) .fab.fab.fab { right: 28px; bottom: 28px; }
+}
