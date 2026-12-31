@@ -25,6 +25,7 @@ export function startRail(tabs) {
   let goal;
   let open = false;
   let frame = 0;
+  let after; // what comes once the guide is closed
   let wanted = false; // the guide is due as soon as the bar is there
 
   function draw() {
@@ -77,7 +78,7 @@ export function startRail(tabs) {
   function guide() {
     wanted = false;
     const said = () => { try { return localStorage.getItem('railTold'); } catch { return true; } };
-    if (said()) return;
+    if (said()) return after?.();
     document.body.insertAdjacentHTML('beforeend', `<div class="guide"><section role="dialog" aria-labelledby="guide-head">
       <h2 id="guide-head">Your navbar is now on the left</h2>
       <ul><li>Point at the bar and it opens with the names.</li><li>The bump shows the page you are on.</li><li>Join appears here when a session is coming up.</li></ul>
@@ -94,6 +95,7 @@ export function startRail(tabs) {
       box.remove();
       set(tabs.matches(':hover'));
       if (before?.isConnected) before.focus({ preventScroll: true });
+      after?.();
     };
     box.querySelector('button').addEventListener('click', close);
     tabs.addEventListener('click', close, { signal: stop.signal });
@@ -102,5 +104,10 @@ export function startRail(tabs) {
     wide.addEventListener('change', () => { stop.abort(); held = false; open = false; box.remove(); wanted = true; update(); }, { signal: stop.signal });
     box.querySelector('button').focus({ preventScroll: true });
   }
-  return () => { wanted = true; update(); };
+  return (then) => {
+    // On a phone there is no bar to show, so what comes next need not wait.
+    if (wide.matches) after = then; else then?.();
+    wanted = true;
+    update();
+  };
 }

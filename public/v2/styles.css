@@ -643,3 +643,19 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 @keyframes guide-in { from { opacity: 0; } }
 @media (max-width: 1079px) { .guide { display: none; } }
 @media (prefers-reduced-motion: reduce) { .guide { animation: none; } }
+
+/* The guide to replies: a message slides aside and its quote lands in the box, over and over */
+.demo { display: grid; gap: 12px; margin-bottom: 18px; padding: 18px 16px 14px; overflow: hidden; border-radius: 20px; background: var(--db-surface-muted); font-size: 14px; }
+.demo-row { position: relative; justify-self: start; animation: demo-swipe 3.6s ease infinite; }
+.demo-row p { margin: 0; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: rgb(96 165 250 / .5); color: var(--db-text); }
+.demo-row :is(i, b) { position: absolute; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; translate: 0 -50%; border-radius: 50%; background: var(--db-surface); }
+.demo-row i { right: calc(100% + 10px); }
+.demo-row b { left: calc(100% + 8px); animation: demo-press 3.6s ease infinite; }
+.demo-row svg { width: 18px; height: 18px; }
+.by-click .demo-row { animation: none; }
+.by-click .demo-row i { display: none; }
+.demo-box { padding: 7px; border-radius: 16px; background: var(--db-surface); animation: demo-quote 3.6s ease infinite; }
+@keyframes demo-swipe { 0%, 12%, 46%, 100% { translate: 0; } 32% { translate: 56px; } }
+@keyframes demo-press { 0%, 18%, 40%, 100% { scale: 1; } 30% { scale: .82; background: rgb(96 165 250 / .5); } }
+@keyframes demo-quote { 0%, 36% { opacity: 0; transform: translateY(10px); } 48%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .demo-row, .demo-row b, .demo-box { animation: none; } }

@@ -533,3 +533,28 @@ export function showChat({ main, me, course, setHead, toast }) {
   document.title = 'Chats | Daybook';
   return showList(main, me);
 }
+
+// Said once on each device: messages can be answered one by one. Like the navbar's guide, it counts as said when closed.
+export function tellReplies() {
+  try { if (localStorage.getItem('replyTold')) return; } catch { return; }
+  const touch = matchMedia('(pointer: coarse)').matches;
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup reply-new" aria-labelledby="reply-head">
+    <div class="demo${touch ? '' : ' by-click'}" aria-hidden="true"><div class="demo-row"><i>${REPLY}</i><p>Shall we review it today?</p>${touch ? '' : `<b>${REPLY}</b>`}</div>
+      <div class="demo-box"><span class="quote"><b>Replying to</b><span>Shall we review it today?</span></span></div></div>
+    <h2 id="reply-head">You can now reply to a message</h2>
+    <p class="note">${touch ? 'Swipe a message towards the empty side of the chat, then type your reply. Tap ✕ to cancel.' : 'Click a message in chat and choose the reply arrow, then type your reply. Click ✕ to cancel.'}</p>
+    <button type="button" class="btn primary wide" data-to-chat>Open chat</button><button type="button" class="btn wide">Got it</button></dialog>`);
+  const box = document.querySelector('.reply-new');
+  box.addEventListener('close', () => {
+    try { localStorage.setItem('replyTold', '1'); } catch { /* private mode */ }
+    box.remove();
+  });
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    event.stopPropagation();
+    box.close();
+    if ('toChat' in button.dataset && !open) location.hash = '#chat';
+  });
+  box.showModal();
+}

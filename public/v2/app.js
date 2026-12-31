@@ -3,7 +3,7 @@ import COURSES from '../courses.js';
 import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
-import { checkUnread, leaveChat, showChat } from './chat.js';
+import { checkUnread, leaveChat, showChat, tellReplies } from './chat.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
@@ -1383,8 +1383,8 @@ async function start() {
   if (!last) route();
   tellDark();
   // One at a time: the guide waits for the note about the dark.
-  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(), { once: true });
-  else guide();
+  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(tellReplies), { once: true });
+  else guide(tellReplies);
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
