@@ -13,6 +13,7 @@ const NIGHT = { gold: '#FFD166', red: '#FF6B6B', blue: '#7FB2FF', green: '#7CE0A
 const DAY = { gold: '#E09B00', red: '#DC2626', blue: '#2563EB', green: '#15803D', pink: '#C026A8', tip: '#E09B00' };
 // Across and down (0 to 1), size, colour, when in the loop it starts.
 const HEAD = [[.62, .32, 50, 'gold', .02], [.88, .3, 40, 'red', .35], [.44, .27, 32, 'blue', .6]];
+const CARD = [[.68, .27, 44, 'gold', .02], [.44, .2, 30, 'blue', .38], [.86, .62, 48, 'red', .62], [.9, .26, 30, 'green', .2]];
 // A wide screen has room on both sides of the page.
 const SIDES = [[.83, .45, 80, 'gold', .02], [.17, .5, 74, 'red', .3], [.93, .62, 52, 'blue', .55], [.22, .27, 40, 'green', .7]];
 const FULL = [[.22, .17, 92, 'gold', .02], [.8, .13, 78, 'blue', .3], [.52, .3, 64, 'pink', .55], [.14, .74, 70, 'green', .45], [.86, .7, 88, 'red', .12], [.45, .87, 60, 'gold', .72]];
@@ -143,6 +144,24 @@ function spark({ clientX, clientY }) {
   document.body.append(box);
   box.showPopover?.();
   setTimeout(() => box.remove(), 650);
+}
+
+// The big card at the top of Home, until it is closed. It sits outside the page's own content, so a refresh
+// of that content does not restart it; styles.css shows it on Home only.
+export function homeCard(name) {
+  const closed = () => { try { return localStorage.getItem('newYearCard'); } catch { return false; } };
+  if (!festive() || closed() || document.querySelector('.ny-card')) return;
+  document.getElementById('main').insertAdjacentHTML('beforebegin', `<section class="ny-card" aria-label="Happy New Year"><canvas aria-hidden="true"></canvas>
+    <div><p>Happy New Year, <span></span></p>${pixel('2027', 7)}<small>Here's to a little better, every day.</small></div>
+    <button type="button" aria-label="Close the New Year card"><i>✕</i></button></section>`);
+  const card = document.querySelector('.ny-card');
+  card.querySelector('span').textContent = name.split(' ')[0];
+  card.querySelector('button').addEventListener('click', () => {
+    try { localStorage.setItem('newYearCard', '1'); } catch { /* private mode */ }
+    card.remove();
+    document.getElementById('main').focus({ preventScroll: true });
+  });
+  play(card.querySelector('canvas'), CARD, true);
 }
 
 // The greeting fills the screen once on each device. It counts as seen when it is closed.

@@ -8,7 +8,7 @@ import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
 import { startRail } from './rail.js';
-import { decorate, festive, greet } from './newyear.js';
+import { decorate, festive, greet, homeCard } from './newyear.js';
 
 const SAMPLE = 'sample';
 
@@ -1464,6 +1464,7 @@ function signedIn(user) {
   if (mentor()) mentorNav();
   if (ownOffered() && own.allowedBefore(me.email)) own.prepare();
   $('profile').querySelector('img').src = me.picture || '/avatar.svg';
+  homeCard(me.name);
 }
 
 let guide; // shows where the navbar is, once
