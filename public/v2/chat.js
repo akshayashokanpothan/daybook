@@ -113,7 +113,7 @@ export function leaveChat() {
 
 function messageHtml(m, before, picking) {
   const day = before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`;
-  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}</p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React</button><small>${time(m.at)}${ticks(m.status)}</small></li>`;
+  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${bodyHtml(m.body)}<small class="when">${time(m.at)}${ticks(m.status)}</small></p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React</button></li>`;
 }
 
 const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 120;

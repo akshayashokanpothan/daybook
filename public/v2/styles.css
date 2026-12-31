@@ -257,6 +257,9 @@ body:has(.tabs:not([hidden], .wide-only) .call:not([hidden])) .toast { bottom: c
 .msg p { padding: 11px 14px; border-radius: 18px 18px 18px 6px; background: var(--db-surface-muted); font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg a { text-decoration: underline; }
 .msg small { color: var(--db-slate); font-size: 11px; }
+/* The time sits in the bubble's corner: beside the last line when there is room, else on a line of its own */
+.msg p { display: flow-root; }
+.msg .when { float: right; margin: 7px -3px -4px 12px; line-height: 16px; white-space: nowrap; }
 .msg.me { align-self: flex-end; text-align: right; }
 .msg.me p { border-radius: 18px 18px 6px 18px; background: var(--db-text); color: #fff; text-align: left; }
 .about { display: block; margin-bottom: 4px; color: var(--db-cobalt); font: 600 11px var(--db-font-mono); letter-spacing: .08em; text-transform: uppercase; }
@@ -298,6 +301,10 @@ a.chip { display: inline-flex; align-items: center; color: inherit; text-decorat
 .ticks { display: inline-block; margin-left: 5px; vertical-align: -1px; color: #6B7080; }
 .ticks svg { display: inline-block; }
 .ticks.is-seen { color: var(--db-cobalt); }
+.me .when, .me .ticks:not(.is-seen) { color: #36435C; }
+[data-theme="dark"] .me .when, [data-theme="dark"] .me .ticks:not(.is-seen) { color: #C3CDDF; }
+[data-theme="dark"] .msg.me .what small { color: #C3CDDF; }
+[data-theme="dark"] .me .ticks.is-seen { color: #7CC8FF; }
 .notify { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; padding: 10px 10px 10px 16px; border-radius: 18px; background: var(--db-surface-muted); font-size: 14px; }
 .notify .btn { flex: none; }
 
@@ -317,7 +324,8 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .pick[hidden] + .clip[hidden] + textarea { padding-left: 13px; }
 .filecard, .chip-file { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
 .filecard + .filecard { margin-top: 8px; }
-.caption { display: block; margin-top: 10px; }
+/* Inline, so the time can sit beside its last line */
+.caption::before { content: ""; display: block; height: 10px; }
 .picked-file { display: flex; flex-wrap: wrap; gap: 10px; max-height: 40dvh; margin-bottom: 8px; padding: 10px 12px 12px; overflow-y: auto; border-radius: 18px; background: #E8F0FE; }
 .picked-file > small { flex: 1 0 100%; font-size: 12px; font-weight: 600; }
 .thumb { position: relative; flex: none; width: 72px; height: 72px; }
@@ -441,8 +449,7 @@ a.btn.wide { display: flex; margin-bottom: 4px; }
 .me .reactions { left: auto; right: 0; }
 .reactions button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid transparent; border-radius: 14px; cursor: pointer; }
 .reactions button[aria-pressed="true"] { border-color: currentColor; }
-.badges { position: relative; display: flex; gap: 4px; margin: -10px 10px 0; cursor: pointer; }
-.me .badges { justify-content: flex-end; }
+.badges { position: relative; display: flex; gap: 4px; margin: -7px 10px 0; cursor: pointer; }
 .badges > span { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border: 2px solid var(--db-canvas); border-radius: var(--db-radius-pill); font-size: 12px; font-weight: 600; }
 .badges svg { width: 15px; height: 15px; }
 .r-up { background: #DBEAFE; color: #1D4FD7; }
