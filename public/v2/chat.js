@@ -121,9 +121,11 @@ export function leaveChat() {
   document.body.classList.remove('chatting');
 }
 
+const byTouch = () => matchMedia('(pointer: coarse)').matches;
+
 function messageHtml(chat, m, before, picking) {
   const day = before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`;
-  return `${day}<li class="msg${m.mine ? ' me' : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${m.reply ? `<button type="button" class="quote" data-jump="${m.reply.id}">${quoteHtml(chat, m.reply)}</button>` : ''}${bodyHtml(m.body)}<small class="when">${time(m.at)}${ticks(m.status)}</small></p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React or reply</button></li>`;
+  return `${day}<li class="msg${m.mine ? ' me' : ''}${chat.coach === m.id ? ` coached${byTouch() ? ' by-touch' : ''}` : ''}" data-id="${m.id}"><span class="sr">${m.mine ? 'You' : 'Them'}: </span><div class="bubble">${picking ? pickerHtml(m) : ''}<p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${m.reply ? `<button type="button" class="quote" data-jump="${m.reply.id}">${quoteHtml(chat, m.reply)}</button>` : ''}${bodyHtml(m.body)}<small class="when">${time(m.at)}${ticks(m.status)}</small></p></div>${badgesHtml(m)}<button type="button" class="sr react-key">React or reply</button>${chat.coach === m.id && byTouch() ? `<span class="swipe-mark coach-mark" aria-hidden="true">${REPLY}</span>` : ''}</li>`;
 }
 
 const atBottom = () => innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -132,7 +134,7 @@ const toBottom = () => scrollTo(0, document.documentElement.scrollHeight);
 function draw(chat, messages, follow) {
   // Redraw for a new message, or when ticks change.
   chat.messages = messages;
-  const state = `${chat.picking} ${messages.map((m) => `${m.id}${m.status ?? ''}${m.reaction ?? ''}-${m.theirs ?? ''}`).join()}`;
+  const state = `${chat.picking} ${chat.coach} ${messages.map((m) => `${m.id}${m.status ?? ''}${m.reaction ?? ''}-${m.theirs ?? ''}`).join()}`;
   if (state === chat.last) return;
   const stick = follow || atBottom();
   chat.last = state;
@@ -186,7 +188,7 @@ function watchSwipes(list, answer) {
     if (!row) return;
     row.classList.remove('swiping');
     row.style.translate = '';
-    row.querySelector('.swipe-mark')?.remove();
+    row.querySelector('.swipe-mark:not(.coach-mark)')?.remove();
     row = null;
   };
   list.addEventListener('pointerdown', (event) => {
@@ -213,7 +215,7 @@ function watchSwipes(list, answer) {
     if (gone < FAR && next >= FAR) navigator.vibrate?.(10);
     gone = next;
     row.style.translate = `${way * (gone < FAR ? gone : FAR + (gone - FAR) * .2)}px`;
-    row.querySelector('.swipe-mark').style.opacity = Math.min(1, gone / FAR);
+    row.querySelector('.swipe-mark:not(.coach-mark)').style.opacity = Math.min(1, gone / FAR);
   });
   list.addEventListener('pointerup', () => {
     if (!row) return;
@@ -288,6 +290,7 @@ async function showThread(main, me, course, toast) {
     <form class="composer" id="composer" novalidate>
       <div class="quick" id="quick" role="group" aria-label="Quick replies">${QUICK.map((text) => `<button type="button">${text}</button>`).join('')}</div>
       <div class="picked-file" id="chosen" hidden></div><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.ppt,.pptx,.xls,.xlsx" multiple hidden>
+      <div class="coach" id="coach" role="status" hidden></div>
       <div class="replying" id="replying" hidden></div>
       <div class="write"><span class="pick" id="pick" hidden><span id="picked" aria-hidden="true">${TAG}</span><select id="about" aria-label="Tag an assignment"><option value="">No tag</option></select></span><button type="button" class="clip" id="clip" hidden>${CLIP}<span class="sr">Attach files</span></button><textarea id="message" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea><button class="send">${SEND}<span class="sr">Send</span></button></div></form>`;
   watchReactions(chat, $('thread'), toast);
@@ -317,7 +320,30 @@ async function showThread(main, me, course, toast) {
     $('replying').innerHTML = m ? `<span class="quote"><span class="sr">Replying to </span>${quoteHtml(chat, { mine: m.mine, text: brief(m.body) })}</span><button type="button" aria-label="Cancel reply">✕</button>` : '';
     if (stick) toBottom(); // the newest message stays in view above the quote
     if (m) box.focus({ preventScroll: true });
+    if (m && chat.coach) chat.endCoach();
   };
+  // Once on each device, after the guide: a real message shows how it is answered. It ends when they try it or close it.
+  chat.startCoach = () => {
+    try { if (!localStorage.getItem('replyTold2') || localStorage.getItem('replyTried')) return; } catch { return; }
+    const recent = (chat.messages ?? []).slice(-3);
+    const m = recent.findLast?.((message) => !message.mine) ?? recent.at(-1);
+    if (!m || chat.coach || document.querySelector('.reply-new')) return;
+    chat.coach = m.id;
+    $('coach').innerHTML = `<p><b>Try a reply</b>${byTouch() ? `Swipe the marked message to the ${m.mine ? 'left' : 'right'}.` : 'Click the marked message, then the reply arrow.'}</p><button type="button" class="btn">Got it</button>`;
+    $('coach').hidden = false;
+    draw(chat, chat.messages, true);
+  };
+  chat.endCoach = () => {
+    try { localStorage.setItem('replyTried', '1'); } catch { /* private mode */ }
+    chat.coach = null;
+    $('coach').hidden = true;
+    draw(chat, chat.messages);
+  };
+  $('coach').addEventListener('click', (event) => {
+    if (!event.target.closest('button')) return;
+    event.stopPropagation();
+    chat.endCoach();
+  });
   $('replying').addEventListener('click', (event) => {
     if (!event.target.closest('button')) return;
     event.stopPropagation();
@@ -464,6 +490,7 @@ async function showThread(main, me, course, toast) {
       $('clip').hidden = !data.files;
       hear(chat, data.messages);
       draw(chat, data.messages, true);
+      chat.startCoach();
       checkUnread(true);
     } catch {
       if (open === chat && !told) toast('Messages are slow to load. Still trying.');
@@ -552,8 +579,8 @@ export function showChat({ main, me, course, setHead, toast }) {
 
 // Said once on each device: messages can be answered one by one. Like the navbar's guide, it counts as said when closed.
 export function tellReplies(me) {
-  try { if (localStorage.getItem('replyTold')) return; } catch { return; }
-  const touch = matchMedia('(pointer: coarse)').matches;
+  try { if (localStorage.getItem('replyTold2')) return; } catch { return; }
+  const touch = byTouch();
   document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup reply-new" aria-labelledby="reply-head">
     <div class="demo${touch ? '' : ' by-click'}" aria-hidden="true"><div class="demo-row"><i>${REPLY}</i><p>Shall we review it today?</p>${touch ? '' : `<b>${REPLY}</b>`}</div>
       <div class="demo-box"><span class="quote"><b>Replying to</b><span>Shall we review it today?</span></span></div></div>
@@ -562,8 +589,9 @@ export function tellReplies(me) {
     <button type="button" class="btn primary wide" data-to-chat>Open chat</button><button type="button" class="btn wide">Got it</button></dialog>`);
   const box = document.querySelector('.reply-new');
   box.addEventListener('close', () => {
-    try { localStorage.setItem('replyTold', '1'); } catch { /* private mode */ }
+    try { localStorage.setItem('replyTold2', '1'); } catch { /* private mode */ }
     box.remove();
+    open?.startCoach?.(); // already in a chat
   });
   box.addEventListener('click', (event) => {
     const button = event.target.closest('button');
