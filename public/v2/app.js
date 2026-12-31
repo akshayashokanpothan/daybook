@@ -8,6 +8,7 @@ import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
 import { startRail } from './rail.js';
+import { decorate, festive, greet } from './newyear.js';
 
 const SAMPLE = 'sample';
 
@@ -655,7 +656,7 @@ main.addEventListener('click', (event) => {
 });
 
 function reviewHtml() {
-  setHead('Home', today());
+  setHead('Home', festive() ? 'Happy New Year 2027' : today());
   if (teamLoading) return `${tilesHtml()}${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
@@ -878,7 +879,7 @@ function renderSignIn() {
 }
 
 function homeHtml(track) {
-  setHead('Today', today());
+  setHead('Today', festive() ? 'Happy New Year 2027' : today());
   return track ? monthHtml() + latestHtml(track) + menteeTilesHtml() + upNextHtml() : NONE + upNextHtml();
 }
 
@@ -1488,17 +1489,19 @@ async function start() {
   signedIn(state.user);
   syncPush();
   if (!last) route();
-  tellDark();
-  // One at a time: the guide waits for the note about the dark.
-  if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me, tellHome)), { once: true });
-  else guide(() => tellReplies(me, tellHome));
+  // One at a time: the New Year greeting, the note about the dark, then the guides.
+  greet(me.name, () => {
+    tellDark();
+    if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me, tellHome)), { once: true });
+    else guide(() => tellReplies(me, tellHome));
+  });
   if (mentor()) checkScheduling();
   await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
 }
 
-if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { guide = startRail($('tabs')); start(); }
+if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { guide = startRail($('tabs')); decorate(); start(); }
 else if (!sessionStorage.getItem('healed7')) {
   sessionStorage.setItem('healed7', '1');
   Promise.resolve(globalThis.caches?.keys()).then((keys) => Promise.all((keys ?? []).map((key) => caches.delete(key)))).finally(() => location.reload());

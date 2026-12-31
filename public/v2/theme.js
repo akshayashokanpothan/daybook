@@ -11,4 +11,6 @@
   apply();
   phone.addEventListener('change', apply);
   window.applyTheme = apply;
+  // The New Year look, 31 December to the end of 3 January in India (newyear.js).
+  if (Date.now() >= Date.parse('2026-12-31T00:00+05:30') && Date.now() < Date.parse('2027-01-04T00:00+05:30')) document.documentElement.dataset.newyear = '';
 })();

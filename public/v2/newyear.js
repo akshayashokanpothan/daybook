@@ -1,0 +1,137 @@
+// New Year: a string of crackers, fireworks behind the title, and a greeting shown once.
+// theme.js turns it on by the date (data-newyear on <html>), so it ends by itself. To remove it for good:
+// delete this file, its lines in app.js and theme.js, and the New Year block in styles.css.
+import { pixel } from './pixel.js';
+
+const LOOP = 4200; // ms, the time in which each firework goes off once
+const SHOW = 3 * LOOP; // on a page they stop after this, to save battery
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const dark = () => document.documentElement.dataset.theme === 'dark';
+
+export const festive = () => 'newyear' in document.documentElement.dataset;
+
+const NIGHT = { gold: '#FFD166', red: '#FF6B6B', blue: '#7FB2FF', green: '#7CE0A3', pink: '#F7A1E0', tip: '#FFF4D6' };
+const DAY = { gold: '#E09B00', red: '#DC2626', blue: '#2563EB', green: '#15803D', pink: '#C026A8', tip: '#E09B00' };
+// Across and down (0 to 1), size, colour, when in the loop it starts.
+const HEAD = [[.62, .32, 50, 'gold', .02], [.88, .3, 40, 'red', .35], [.44, .27, 32, 'blue', .6]];
+// A wide screen has room on both sides of the page.
+const SIDES = [[.83, .45, 80, 'gold', .02], [.17, .5, 74, 'red', .3], [.93, .62, 52, 'blue', .55], [.22, .27, 40, 'green', .7]];
+const FULL = [[.22, .17, 92, 'gold', .02], [.8, .13, 78, 'blue', .3], [.52, .3, 64, 'pink', .55], [.14, .74, 70, 'green', .45], [.86, .7, 88, 'red', .12], [.45, .87, 60, 'gold', .72]];
+
+function draw(c, w, h, bursts, t, colours) {
+  c.clearRect(0, 0, w, h);
+  const grow = bursts === FULL ? Math.min(1.9, Math.max(1, Math.min(w, h) / 480)) : 1;
+  for (const [across, down, base, name, from] of bursts) {
+    const size = base * grow;
+    const x = across * w;
+    const y = down * h;
+    const p = (t - from + 1) % 1;
+    if (t < from) continue; // not yet, in the first loop
+    if (p < .22) { // on its way up
+      const top = h - (h - y) * (1 - (1 - p / .22) ** 2);
+      const trail = c.createLinearGradient(0, top, 0, top + 38);
+      trail.addColorStop(0, colours.gold);
+      trail.addColorStop(1, `${colours.gold}00`);
+      c.strokeStyle = trail;
+      c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x, top); c.lineTo(x, top + 38); c.stroke();
+      continue;
+    }
+    const q = (p - .22) / .78;
+    const grown = 1 - (1 - q) ** 3;
+    c.globalAlpha = Math.min(1, (1 - q) * 1.5);
+    const glow = c.createRadialGradient(x, y, 0, x, y, size * 1.2);
+    glow.addColorStop(0, `${colours[name]}32`);
+    glow.addColorStop(1, `${colours[name]}00`);
+    c.fillStyle = glow;
+    c.fillRect(x - size * 1.3, y - size * 1.3, size * 2.6, size * 2.6);
+    c.fillStyle = colours.tip;
+    for (const [count, reach, dot] of [[22, 1, 1.7], [12, .55, 1.1]]) {
+      c.strokeStyle = reach === 1 ? colours[name] : colours.tip;
+      c.lineWidth = dot;
+      for (let i = 0; i < count; i++) {
+        const angle = i / count * 2 * Math.PI + reach + across * 9;
+        const r = size * reach * grown * (.9 + .1 * Math.sin(i * 7));
+        const tail = r * (.62 + .2 * q);
+        const fall = size * .28 * q * q;
+        const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
+        c.beginPath(); c.moveTo(x + dx * tail, y + dy * tail + fall * .7); c.lineTo(x + dx * r, y + dy * r + fall); c.stroke();
+        c.beginPath(); c.arc(x + dx * r, y + dy * r + fall, dot, 0, 7); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+}
+
+// Runs until it has shown for `ms`, or its canvas has gone. Nothing is drawn while the page is hidden.
+function play(canvas, bursts, ms, night) {
+  const c = canvas.getContext('2d');
+  const paint = (t) => {
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    const scale = Math.min(2, devicePixelRatio);
+    if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) { canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale); }
+    c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.lineCap = 'round';
+    draw(c, w, h, bursts === HEAD && w >= 1080 ? SIDES : bursts, t, night || dark() ? NIGHT : DAY);
+  };
+  if (still.matches) { paint(1.7); return; }
+  let began;
+  const step = (time) => {
+    began ??= time;
+    if (!canvas.isConnected) return;
+    if (time - began >= ms) { c.clearRect(0, 0, canvas.width, canvas.height); return; }
+    const t = (time - began) / LOOP;
+    // The first loop starts empty; after that every firework repeats, until the last one has gone out.
+    paint(t < 1 ? t : 1 + t % 1);
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function crackers(width) {
+  const count = Math.round(width / 23);
+  const sag = 20;
+  const one = (i) => {
+    const u = i / (count - 1);
+    return `<g transform="translate(${(14 + u * (width - 28)).toFixed(1)} ${(8 + Math.sin(u * Math.PI) * sag).toFixed(1)}) rotate(${i % 2 ? -16 : 16})"><rect x="-4" y="2" width="8" height="21" rx="2.5" fill="${i % 3 === 1 ? '#E0353F' : '#C9252F'}"/><path d="M-4 6h8v3h-8zM-4 17h8v2h-8z" fill="#FFD166"/></g>`;
+  };
+  const rays = Array.from({ length: 11 }, (_, i) => {
+    const angle = i / 11 * 2 * Math.PI;
+    const far = 8 + i % 3 * 2.5;
+    return `M${(Math.cos(angle) * 3).toFixed(1)} ${(Math.sin(angle) * 3).toFixed(1)}L${(Math.cos(angle) * far).toFixed(1)} ${(Math.sin(angle) * far).toFixed(1)}`;
+  }).join('');
+  return `<svg width="${width}" height="62" viewBox="0 0 ${width} 62"><path d="M0 8Q${width / 2} ${8 + sag * 2} ${width} 8" fill="none" stroke="#C99A3F" stroke-width="2"/>${Array.from({ length: count }, (_, i) => one(i)).join('')}
+    <g transform="translate(${width - 13} 13)"><path class="ny-spark" d="${rays}" stroke="#FFC233" stroke-width="1.7" stroke-linecap="round"/></g></svg>`;
+}
+
+// The string of crackers and the fireworks behind the title.
+export function decorate() {
+  if (!festive()) return;
+  document.body.insertAdjacentHTML('afterbegin', '<div class="ny" aria-hidden="true"><canvas></canvas><div></div></div>');
+  const [canvas, string] = document.querySelector('.ny').children;
+  let width = 0;
+  new ResizeObserver(([{ contentRect }]) => {
+    if (Math.round(contentRect.width) === width || !contentRect.width) return;
+    width = Math.round(contentRect.width);
+    string.innerHTML = crackers(width);
+  }).observe(string);
+  play(canvas, HEAD, SHOW);
+}
+
+// The greeting fills the screen once on each device. It counts as seen when it is closed.
+export function greet(name, then) {
+  const seen = () => { try { return localStorage.getItem('newYear2027'); } catch { return true; } };
+  if (!festive() || seen()) return then();
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="ny-hello" aria-labelledby="ny-head"><canvas aria-hidden="true"></canvas><div>
+    ${pixel('2027', 12)}<h2 id="ny-head">Happy New Year,<br><span></span></h2><p>Here's to a little better, every day.</p><button type="button">Start 2027</button></div></dialog>`);
+  const box = document.querySelector('.ny-hello');
+  box.querySelector('span').textContent = name.split(' ')[0];
+  box.querySelector('button').addEventListener('click', () => box.close());
+  box.addEventListener('close', () => {
+    try { localStorage.setItem('newYear2027', '1'); } catch { /* private mode */ }
+    box.remove();
+    then();
+  });
+  box.showModal();
+  play(box.querySelector('canvas'), FULL, Infinity, true);
+}
