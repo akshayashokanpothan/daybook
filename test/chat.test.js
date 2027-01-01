@@ -55,6 +55,17 @@ test('a reply carries the message it answers, only within its own chat', async (
   assert.equal(await post('a@x.com', { body: 'x', reply: 'y' }), 400);
 });
 
+test('a message sent again after a lost connection is kept once', async () => {
+  const count = async () => (await get('b@x.com', '?open=course-bbbbbbbb')).messages.filter((m) => m.body === 'Once').length;
+  const body = { body: 'Once', client: 'abcd-1234' };
+  assert.deepEqual(await Promise.all([post('b@x.com', body), post('b@x.com', body)]), [200, 200]);
+  assert.equal(await post('b@x.com', body), 200);
+  assert.equal(await count(), 1);
+  assert.equal(await post('a@x.com', body), 200); // another person may use the same name
+  assert.equal((await get('a@x.com', '?open=course-aaaaaaaa')).messages.at(-1).body, 'Once');
+  assert.equal(await post('b@x.com', { body: 'Once', client: 'no spaces allowed' }), 400);
+});
+
 test('empty, oversized, cross-site and stranger messages are refused', async () => {
   assert.equal(await post('a@x.com', { body: '  ' }), 400);
   assert.equal(await post('a@x.com', { body: 'x'.repeat(4001) }), 400);

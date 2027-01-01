@@ -836,6 +836,61 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 @keyframes demo-tile { 0% { opacity: 0; transform: translateY(10px); } 14%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tiles.found .tile, .demo-home .tile { animation: none; } }
 
+/* When something is in the way (states.js). `blocked` on <body> leaves only that on the screen. */
+.state { --tone: #9A6700; display: grid; justify-items: center; width: 100%; max-width: 380px; margin: 0 auto; padding: 12px 0 40px; text-align: center; }
+.state.is-broke { --tone: #C2254A; }
+.state.is-busy { --tone: #2563EB; }
+.state h2 { margin: 6px 0 8px; font-size: 28px; line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; outline: 0; }
+.state p { max-width: 330px; margin-bottom: 14px; color: var(--db-slate); text-wrap: pretty; }
+.state p b { color: var(--db-text); overflow-wrap: anywhere; }
+.state .btn.wide { margin-top: 10px; }
+.st-art { width: 240px; height: auto; overflow: visible; }
+.st-status { display: inline-flex; align-items: center; gap: 9px; margin-top: 20px; padding: 8px 15px; border-radius: 20px; background: var(--db-surface-muted); color: var(--db-slate); font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.st-status i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); animation: st-blink 1.6s ease-in-out infinite; }
+.first-session { display: grid; gap: 2px; width: 100%; margin: 6px 0 4px; padding: 16px 18px; text-align: left; }
+.first-session small, .first-session span { color: var(--db-slate); font-size: 14px; }
+.first-session b { font-size: 18px; }
+.blocked :is(.top, .foot, #net, .ny-card, .tabs) { display: none !important; }
+.blocked main { display: grid; place-items: center; flex: 1; padding: 20px 0; }
+.st-body, .st-look, .st-plug, .st-float, .st-blink { transform-box: view-box; transform-origin: 125px 190px; }
+.st-body { animation: st-breathe 3.2s ease-in-out infinite; }
+.is-broke .st-body { animation: st-shake 3.2s ease-in-out infinite; }
+.st-plug { transform-origin: 186px 168px; animation: st-sway 2.4s ease-in-out infinite; }
+.st-look { animation: st-look 4.8s ease-in-out infinite; }
+.st-float { animation: st-float 2.6s ease-in-out infinite; }
+.st-blink { animation: st-blink 1.6s ease-in-out infinite; }
+@keyframes st-breathe { 50% { transform: translateY(-5px) rotate(1.5deg); } }
+@keyframes st-shake { 0%, 12%, 100% { transform: none; } 3%, 9% { transform: rotate(-3deg); } 6% { transform: rotate(3deg); } 55% { transform: translateY(-4px); } }
+@keyframes st-sway { 50% { transform: rotate(9deg); } }
+@keyframes st-look { 25% { transform: translate(-34px, -30px); } 55% { transform: translate(-58px, 6px); } 80% { transform: translate(-12px, 8px); } }
+@keyframes st-float { 50% { transform: translateY(-7px); } }
+@keyframes st-blink { 50% { opacity: .35; } }
+
+/* No internet, and back again. */
+#net { --tone: #9A6700; display: flex; align-items: center; gap: 12px; position: sticky; top: calc(env(safe-area-inset-top) + 8px); z-index: 6; margin-bottom: 14px; padding: 10px 15px; border-radius: 16px; background: #FFF4D6; font-size: 14px; animation: menu-in .2s ease; }
+#net[hidden] { display: none; }
+#net.is-on { --tone: #157038; background: #E1F5E8; }
+#net svg { color: var(--tone); }
+#net b, #net small { display: block; line-height: 1.35; }
+#net small { color: var(--db-slate); font-size: 13px; }
+.chatting #net { position: fixed; top: calc(env(safe-area-inset-top) + 84px); left: 50%; width: min(100% - 36px, 420px); margin: 0; translate: -50% 0; box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+[data-offline] .btn.file { opacity: .55; }
+.msg.failed .bubble > p { background: #FDE8EC; color: #5C1022; }
+.msg .not-sent { display: flex; float: none; justify-content: flex-end; gap: 16px; margin: 2px 0 -6px; }
+.again:focus-visible { outline: 0; }
+.not-sent button { min-height: 32px; padding: 0; border: 0; background: none; color: #B81C39; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.again #again-google { display: flex; justify-content: center; min-height: 48px; margin: 18px 0 4px; }
+.again .err { color: var(--db-danger); text-align: center; }
+.again .err:empty { display: none; }
+[data-theme="dark"] .state { --tone: #F5C542; }
+[data-theme="dark"] .state.is-broke { --tone: #FF8FA3; }
+[data-theme="dark"] .state.is-busy { --tone: #7FA9FF; }
+[data-theme="dark"] #net { --tone: #F5C542; background: #2E2814; }
+[data-theme="dark"] #net.is-on { --tone: #7EE2A3; background: #15301F; }
+[data-theme="dark"] .msg.failed .bubble > p { background: #3A1B23; color: #FFE3E9; }
+[data-theme="dark"] .not-sent button { color: #FF9AAE; }
+@media (prefers-reduced-motion: reduce) { .state *, #net { animation: none !important; } }
+
 /* New Year (newyear.js), only while <html> has data-newyear */
 [data-newyear] { --paper: #F8F0DD; --edge: #D9C7A0; --pen: #1E2A52; }
 .ny { position: absolute; top: 0; left: 0; width: 100%; height: 40px; overflow: hidden; background: #F5E9CF; box-shadow: 0 2px 0 var(--edge); pointer-events: none; }

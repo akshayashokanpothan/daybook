@@ -1,5 +1,6 @@
 // The chat screens. New messages are fetched every few seconds while a chat is open.
 import { call } from './account.js';
+import { isNetwork, isOff } from './net.js';
 import { notifyHtml } from './push.js';
 import { AI, BUDDY, showBuddy } from './buddy.js';
 import { playSound, unlockSound } from './sound.js';
@@ -10,6 +11,7 @@ const icon = (paths) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="n
 const BACK = icon('<path d="M15 18L9 12L15 6"/>');
 const SEND = icon('<path d="M10.0296 15.7599C9.8799 15.3463 9.64105 14.9706 9.32999 14.6595C9.01893 14.3485 8.64326 14.1096 8.22961 13.9599L2.51961 11.8799C2.35457 11.789 2.21857 11.6534 2.12726 11.4886C2.03594 11.3238 1.99304 11.1366 2.00349 10.9485C2.01394 10.7604 2.07732 10.579 2.18632 10.4254C2.29533 10.2717 2.44552 10.1519 2.61961 10.0799L19.6196 3.07991C19.8013 3.00717 20.0004 2.98936 20.1922 3.0287C20.3839 3.06803 20.5599 3.16278 20.6983 3.30119C20.8367 3.43961 20.9315 3.6156 20.9708 3.80735C21.0102 3.9991 20.9923 4.19819 20.9196 4.37991L13.9196 21.3799C13.842 21.5649 13.7105 21.7223 13.5422 21.8316C13.3739 21.9409 13.1766 21.9971 12.976 21.9928C12.7754 21.9884 12.5807 21.9239 12.4173 21.8074C12.2538 21.691 12.1292 21.5281 12.0596 21.3399L10.0296 15.7599Z"/><path d="M20.6998 3.2998L9.33984 14.6598"/>');
 const tick = (paths, width) => `<svg width="${width}" height="12" viewBox="0 0 ${width} 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const WAITING = tick('<circle cx="7" cy="6" r="5" /><path d="M7 3.4V6l1.7 1" />', 14);
 const ONE = tick('<path d="M1.5 6.5 5 10l7-8" />', 14);
 const CLIP = icon('<path d="m16 6-8.4 8.6a2 2 0 0 0 2.8 2.8l8.4-8.6a4 4 0 0 0-5.7-5.6l-8.4 8.5a6 6 0 0 0 8.5 8.5l8.4-8.6" />');
 const DOC = icon('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M8 13h8" /><path d="M8 17h8" />');
@@ -151,17 +153,62 @@ const toBottom = () => scrollTo(0, document.documentElement.scrollHeight);
 function draw(chat, messages, follow) {
   // Redraw for a new message, or when ticks change.
   chat.messages = messages;
-  const state = `${chat.picking} ${chat.coach} ${messages.map((m) => `${m.id}${m.status ?? ''}${m.reaction ?? ''}-${m.theirs ?? ''}`).join()}`;
+  const mine = waiting().filter((m) => m.course === chat.course);
+  const state = `${mine.map((m) => `${m.client}${m.failed ?? ''}${m.sent ?? ''}`)} ${chat.picking} ${chat.coach} ${messages.map((m) => `${m.id}${m.status ?? ''}${m.reaction ?? ''}-${m.theirs ?? ''}`).join()}`;
   if (state === chat.last) return;
   const stick = follow || atBottom();
   chat.last = state;
-  $('thread').innerHTML = messages.map((m, i) => messageHtml(chat, m, messages[i - 1], m.id === chat.picking)).join('') || '<li class="day">No messages yet. Say hello.</li>';
+  $('thread').innerHTML = messages.map((m, i) => messageHtml(chat, m, messages[i - 1], m.id === chat.picking)).join('') + mine.map(waitingHtml).join('') || '<li class="day">No messages yet. Say hello.</li>';
   if (stick) toBottom();
+}
+
+// Messages on their way. They are kept on this device until the server has them, so none is lost without internet.
+const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full */ } };
+const mail = () => read('me', null)?.email ?? '';
+const waiting = () => read(`outbox:${mail()}`, []);
+const change = (client, next) => write(`outbox:${mail()}`, waiting().flatMap((m) => (m.client !== client ? [m] : next ? [{ ...m, ...next }] : [])));
+const keepMessages = (course, messages) => write(`chat:${mail()}:${course}`, messages.slice(-40));
+
+function waitingHtml(m) {
+  return `<li class="msg me waiting${m.failed ? ' failed' : ''}" data-client="${esc(m.client)}"><span class="sr">You: </span><div class="bubble"><p>${m.about ? `<span class="about">Assignment ${pad(m.about)}</span>` : ''}${m.reply ? `<span class="quote">${quoteHtml(open, m.reply)}</span>` : ''}${bodyHtml(m.body)}${m.failed
+    ? '<small class="when not-sent"><button type="button" data-again>Not sent. Try again</button><button type="button" data-delete>Delete</button></small>'
+    : `<small class="when">${time(m.at)}<span class="ticks" title="${m.sent ? 'Sent' : 'Waiting to send'}">${m.sent ? ONE : WAITING}<span class="sr">, ${m.sent ? 'sent' : 'waiting to send'}</span></span></small>`}</p></div></li>`;
+}
+
+let sendingNow = null;
+// Sends what is waiting, oldest first. Resolves to true when nothing is left waiting.
+export function sendWaiting() {
+  const show = (follow) => { if (open?.course && open.messages) draw(open, open.messages, follow); };
+  sendingNow ??= (async () => {
+    for (;;) {
+      const next = waiting().find((m) => !m.failed && !m.sent);
+      if (!next) return true;
+      const { client, course, body, about, reply } = next;
+      try {
+        await call('/api/chat', { course, body, about, reply: reply?.id ?? null, client });
+      } catch (error) {
+        // No internet or signed out: it waits. Anything else needs the person.
+        if (isNetwork(error) || error.status === 401) return false;
+        change(client, { failed: true });
+        show();
+        continue;
+      }
+      playSound('sent');
+      if (open?.course !== course) { change(client); continue; }
+      change(client, { sent: true });
+      show();
+      await refresh(open, true).catch(() => {});
+    }
+  })().finally(() => { sendingNow = null; });
+  return sendingNow;
 }
 
 async function refresh(chat, follow) {
   const { messages } = await call(`/api/chat?open=${encodeURIComponent(chat.course)}`);
   if (open !== chat) return;
+  waiting().filter((m) => m.sent && m.course === chat.course).forEach((m) => change(m.client));
+  keepMessages(chat.course, messages);
   hear(chat, messages);
   draw(chat, messages, follow);
 }
@@ -262,7 +309,7 @@ function watchReactions(chat, list, toast) {
   const stop = () => clearTimeout(wait);
   list.addEventListener('pointerdown', (event) => {
     held = false;
-    if (event.pointerType === 'mouse' || !event.target.closest('.bubble a')) return;
+    if (event.pointerType === 'mouse' || !event.target.closest('.bubble a') || event.target.closest('[data-client]')) return;
     wait = setTimeout(() => { held = true; pick(chat, idOf(event.target)); }, 450);
   });
   for (const type of ['pointerup', 'pointercancel', 'pointermove']) list.addEventListener(type, stop);
@@ -270,6 +317,15 @@ function watchReactions(chat, list, toast) {
   list.addEventListener('click', (event) => {
     event.stopPropagation();
     if (held) { held = false; return event.preventDefault(); }
+    const own = event.target.closest('[data-client]');
+    if (own) {
+      const again = event.target.closest('[data-again]');
+      if (!again && !event.target.closest('[data-delete]')) return;
+      change(own.dataset.client, again && { failed: undefined });
+      draw(chat, chat.messages ?? []);
+      if (again) sendWaiting();
+      return;
+    }
     const choice = event.target.closest('[data-react]');
     if (choice) return react(chat, idOf(choice), choice.dataset.react, toast);
     if (event.target.closest('[data-reply]')) {
@@ -319,6 +375,11 @@ async function showThread(main, me, course, toast) {
     box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 130)}px`;
   };
   box.addEventListener('input', grow);
+  // What is half typed is kept too, in case the app closes.
+  const draft = `draft:${me.email}:${course}`;
+  box.value = read(draft, '');
+  if (box.value) requestAnimationFrame(grow);
+  box.addEventListener('input', () => write(draft, box.value));
   // The box is wider once the buttons have gone, so measure its height again.
   box.addEventListener('transitionend', grow);
   // The round button shows the chosen assignment's number.
@@ -428,22 +489,22 @@ async function showThread(main, me, course, toast) {
     if (ready.length < images.length) toast('That picture could not be added. Save it and attach it instead.');
     if (ready.length) add(ready);
   });
+  // A message shows at once, with a clock until the server has it.
+  const queue = (body, about) => {
+    const { reply } = chat;
+    const m = reply && chat.messages?.find((message) => message.id === reply);
+    const client = crypto.randomUUID?.() ?? `m-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    write(`outbox:${mail()}`, [...waiting(), { client, course, body, about, reply: m ? { id: m.id, mine: m.mine, text: brief(m.body) } : null, at: new Date().toISOString() }]);
+    answered(reply);
+    draw(chat, chat.messages ?? [], true);
+    sendWaiting();
+  };
   // A quick reply is sent as it is; anything half typed stays in the box.
   $('quick').addEventListener('click', async (event) => {
     const button = event.target.closest('button');
     if (!button) return;
     event.stopPropagation();
-    button.disabled = true;
-    try {
-      const { reply } = chat;
-      await call('/api/chat', { course, body: button.textContent, reply });
-      answered(reply);
-      playSound('sent');
-      await refresh(chat, true);
-    } catch {
-      toast('That did not send. Try again.');
-    }
-    button.disabled = false;
+    queue(button.textContent, null);
   });
   $('clip').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', (event) => {
@@ -464,6 +525,16 @@ async function showThread(main, me, course, toast) {
     const body = box.value.trim();
     const button = event.target.querySelector('.send');
     if ((!body && !files.length) || button.disabled) return;
+    if (!files.length) {
+      queue(body, Number($('about').value) || null);
+      box.value = '';
+      write(draft, '');
+      $('about').value = '';
+      mark();
+      grow();
+      return;
+    }
+    if (isOff()) return toast('Files need internet. They stay here until you are back.');
     button.disabled = true;
     try {
       const about = Number($('about').value) || null;
@@ -480,6 +551,7 @@ async function showThread(main, me, course, toast) {
       playSound('sent');
       pasted = 0;
       box.value = '';
+      write(draft, '');
       drop(sent);
       $('about').value = '';
       mark();
@@ -506,11 +578,13 @@ async function showThread(main, me, course, toast) {
       $('chat-face').innerHTML = face(other);
       $('clip').hidden = !data.files;
       hear(chat, data.messages);
+      keepMessages(course, data.messages);
       draw(chat, data.messages, true);
+      sendWaiting();
       chat.startCoach();
       checkUnread(true);
-    } catch {
-      if (open === chat && !told) toast('Messages are slow to load. Still trying.');
+    } catch (error) {
+      if (open === chat && !told && !isOff() && !isNetwork(error)) toast('Messages are slow to load. Still trying.');
       told = true;
       setTimeout(() => { if (open === chat && !ready) load(); }, 1500);
     }
@@ -522,11 +596,16 @@ async function showThread(main, me, course, toast) {
     $('pick').hidden = false;
   };
   loadTags().catch(() => {}); // a message can always go without a tag
-  $('thread').innerHTML = '<li class="day">Loading messages</li>';
+  // The last messages seen here show at once, also without internet.
+  const seen = read(`chat:${me.email}:${course}`, null);
+  if (seen || waiting().some((m) => m.course === course)) draw(chat, seen ?? [], true);
+  else $('thread').innerHTML = '<li class="day">Loading messages</li>';
   clearInterval(timer);
   timer = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
+    if (isOff()) return;
     if (ready) refresh(chat).catch(() => {});
+    sendWaiting();
     watchSession(chat);
   }, 5000);
   await load();
@@ -535,9 +614,7 @@ async function showThread(main, me, course, toast) {
 async function showList(main, me) {
   if (!open?.list) main.innerHTML = '<p class="note">Loading chats.</p>';
   const list = (open = { list: true });
-  try {
-    const { chats, unread, buddy } = await call('/api/chat');
-    if (open !== list) return;
+  const show = ({ chats, unread, buddy }) => {
     hasBuddy = buddy;
     // Until Buddy is there a mentee has only the one chat.
     if (!buddy && me.role === 'mentee') return location.replace(`#chat/${me.course}`);
@@ -548,9 +625,17 @@ async function showList(main, me) {
       const mentee = me.role === 'mentee' ? { name: 'Akshay' } : me.mentees.find((m) => m.course === c.course);
       return `<li><a class="item" href="#chat/${esc(c.course)}">${face(mentee)}<span><b>${esc(mentee?.name || 'Mentee')}</b><small>${esc(c.last || 'No messages yet')}</small></span>${c.unread ? `<em class="unread">${c.unread}<span class="sr"> unread</span></em>` : ''}</a></li>`;
     }).join('')}${buddy ? `<li><a class="item" href="#chat/buddy">${BUDDY}<span><b>Daybook Buddy${AI}</b><small>Ask me any design doubt</small></span></a></li>` : ''}</ul><p class="note">${me.role === 'mentee' ? 'Buddy answers design doubts at any time. For feedback on your own work, ask Akshay.' : 'Each mentee has a private chat with you. They cannot see each other.'}</p>`;
+  };
+  const saved = read(`chats:${me.email}`, null);
+  if (saved) show(saved);
+  try {
+    const data = await call('/api/chat');
+    if (open !== list) return;
+    write(`chats:${me.email}`, data);
+    show(data);
   } catch {
     if (open !== list) return;
-    main.innerHTML = '<p class="note">Chats are slow to load. Still trying.</p>';
+    if (!saved) main.innerHTML = `<p class="note">${isOff() ? 'Chats show here once you are back online.' : 'Chats are slow to load. Still trying.'}</p>`;
     timer = setTimeout(() => { if (open === list) showList(main, me); }, 3000);
   }
 }

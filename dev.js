@@ -52,6 +52,7 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
     res.end(body);
   } catch {
-    res.writeHead(404).end('Not found');
+    // As on Vercel, an address that is not there gets public/404.html.
+    res.writeHead(404, { 'content-type': 'text/html' }).end(await readFile(join(import.meta.dirname, 'public', '404.html')));
   }
 }).listen(port, () => console.log(`http://localhost:${port}`));

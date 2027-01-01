@@ -2,8 +2,10 @@
 import COURSES from '../courses.js';
 import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
-import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
-import { checkUnread, leaveChat, showChat, lastChat, tellReplies } from './chat.js';
+import { call, googleButton, lastUser, saveTick, sendTicks, session, signOut, store as keep, syncMentee } from './account.js';
+import { checkUnread, leaveChat, sendWaiting, showChat, lastChat, tellReplies } from './chat.js';
+import { check, isNetwork, isOff, missed, reached } from './net.js';
+import { stateHtml } from './states.js';
 import { tellBuddy } from './buddy.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
@@ -1000,12 +1002,62 @@ function renderSignIn() {
   $('find').hidden = true;
   $('foot').textContent = '';
   main.innerHTML = `<div class="signin"><img src="/logo.svg" alt="" width="96" height="72"><div id="google"></div>
-    <p class="err" id="signin-error" role="alert"></p><p class="note">Only people Akshay has added can open it.</p></div>`;
-  googleButton($('google'), clientId, (code) => ($('signin-error').textContent = code === 'not_invited' ? 'This account is not on Daybook. Ask Akshay to add you.' : 'Could not sign in. Try again.'));
+    <p class="err" id="signin-error" role="alert"></p><p class="note">${wasIn ? 'Sign in to carry on. Your work is saved.' : 'Only people Akshay has added can open it.'}</p></div>`;
+  googleButton($('google'), clientId, (code, email) => (code === 'not_invited' ? renderWrongAccount(email) : ($('signin-error').textContent = code === 'offline' ? 'Google sign-in could not load. Check your connection.' : 'Could not sign in. Try again.')));
+}
+
+let wasIn = false; // signed in here before, and no longer
+
+function renderWrongAccount(email) {
+  document.title = 'Another account | Daybook';
+  document.body.classList.add('blocked');
+  main.innerHTML = stateHtml('lost', "This account isn't on Daybook", `You signed in${email ? ` as <b>${esc(email)}</b>` : ''}. Use the account Akshay added, or ask Akshay to add this one.`,
+    '<button type="button" class="btn primary wide" id="use-other">Use another account</button><button type="button" class="btn wide" id="ask-in">Ask Akshay</button>');
+  $('use-other').addEventListener('click', () => {
+    window.google?.accounts.id.disableAutoSelect();
+    document.body.classList.remove('blocked');
+    renderSignIn();
+  });
+  $('ask-in').addEventListener('click', async () => {
+    const text = `Hi Akshay, please add ${email || 'my Google account'} to Daybook.`;
+    try {
+      if (navigator.share) return await navigator.share({ text });
+      await navigator.clipboard.writeText(text);
+      toast('Message copied. Paste it to Akshay.');
+    } catch { /* closed without sharing */ }
+  });
+}
+
+// Signed out while the app was open: signing in again happens on top, so nothing typed is lost.
+document.addEventListener('signed-out', async () => {
+  if (!me || document.querySelector('.again')) return;
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup again" aria-labelledby="again-head">
+    <h2 id="again-head">Sign in to carry on</h2><p class="note">You have been signed out. What you typed is still here, and you stay on this page.</p>
+    <div id="again-google"></div><p class="err" role="alert"></p></dialog>`);
+  const box = document.querySelector('.again');
+  const state = await call('/api/auth').catch(() => null);
+  if (!state?.clientId || state.user) return box.remove();
+  box.addEventListener('close', () => box.remove());
+  box.showModal();
+  googleButton($('again-google'), state.clientId, (code, email) => {
+    if (code === 'not_invited') { box.close(); renderWrongAccount(email); } else box.querySelector('.err').textContent = 'Could not sign in. Try again.';
+  }, (user) => {
+    if (user.email !== me.email) return location.reload();
+    box.close();
+    catchUp();
+  });
+});
+
+// Before the first session there is nothing to list, so say what will come and when.
+function firstDayHtml() {
+  const [next] = comingUp();
+  return stateHtml('happy', 'Your first page is blank', 'Slides, notes and recordings show here after your first session.',
+    `${next ? `<div class="card first-session"><small>First session</small><b>${esc(next.course)}</b><span>${when(next.start, next.end)}</span></div>` : ''}<a class="btn primary wide" href="#chat">Say hello to Akshay</a>`);
 }
 
 function homeHtml(track) {
   setHead('Today', festive() ? pageLine() : today());
+  if (!track && me && !mentor()) return firstDayHtml();
   return track ? monthHtml() + latestHtml(track) + menteeTilesHtml() + upNextHtml() : NONE + upNextHtml();
 }
 
@@ -1030,7 +1082,7 @@ function sessionsHtml(track) {
   setHead('Sessions', track ? describe(track).title : today());
   const extras = !course.extras.length ? '' : `<h2 class="label">More resources</h2>
     <ul class="list">${course.extras.map((f) => `<li><a class="item" ${openAttrs(f)}><span>${esc(f.name)}</span>${NEW_TAB}${OUT}</a></li>`).join('')}</ul>`;
-  if (!track) return NONE + extras;
+  if (!track) return (me && !mentor() ? firstDayHtml() : NONE) + extras;
   const done = doneSet(course.id);
   const days = track.days.filter((day) => filter === 'all' || (filter === 'todo' ? day.files.length && !done.has(`${track.id}/${day.key}`) : day.files.some((f) => f.kind === filter))).reverse();
   return `<section class="panel" id="progress">${progressHtml(track)}</section>
@@ -1177,23 +1229,45 @@ function searchHtml(query) {
   return rows.join('') || '<li class="next">Nothing found.</li>';
 }
 
+// What is in the way, in the notebook's words: [picture, title, text].
 const PROBLEMS = {
-  bad_link: ['That link does not look right', 'Copy the link of a Google Drive folder and paste it again.'],
-  not_folder: ['That link opens a file, not a folder', 'Paste the link of the folder that holds your Day 1, Day 2 folders.'],
-  not_shared: ['This folder is not shared with the site', 'Check the folder’s sharing in Google Drive, then try again.'],
-  busy: ['Google Drive is busy', 'Wait a minute, then try again.'],
-  config: ['The site is not connected to Google Drive yet', 'Add the Google key described in the README, then try again.'],
-  unknown: ['The sessions could not be loaded', 'Check your connection, then try again.'],
+  off: ['off', "I've come unplugged", "There's no internet right now. I'll be back the moment you are, and nothing you typed is lost."],
+  busy: ['busy', 'Taking a quick nap', "Google Drive is busy. I'll wake up and try again by myself in a moment."],
+  unknown: ['broke', 'Ouch, that was my fault', "Something broke on Daybook's side. Your work is safe, and your files still open in Drive."],
+  broken: ['broke', 'Ouch, that was my fault', 'This page would not open. Your work is safe. If it happens again, send Akshay a screenshot.'],
+  lost: ['lost', "I can't find that page", 'The link may be old or mistyped. Home has everything you need.'],
+  not_shared: ['lost', "I can't open the folder", 'The Drive folder is no longer shared with Daybook. Akshay can share it again in Google Drive.'],
+  bad_link: ['lost', 'That link does not look right', 'Copy the link of a Google Drive folder and paste it again.'],
+  not_folder: ['lost', 'That link opens a file, not a folder', 'Paste the link of the folder that holds your Day 1, Day 2 folders.'],
 };
+const RETRY_IN = 20; // seconds, while Drive is busy
+let retryTimer;
+let retryWith = null; // what "Try again" does, when it is not simply loading the course
 
-function renderProblem(code, detail = '') {
-  const [title, help] = code === 'broken' ? ['Daybook could not show this page', `Send Akshay a screenshot of this: ${esc(detail)}`] : PROBLEMS[code] ?? PROBLEMS.unknown;
+function renderProblem(code, detail = '', folder = '', again = null) {
+  const [art, title, text] = PROBLEMS[code] ?? PROBLEMS.unknown;
+  retryWith = again;
   document.title = `${title} | Daybook`;
   $('tabs').hidden = true;
   $('new-session').hidden = true;
+  $('find').hidden = true;
   setHead('Daybook');
-  main.innerHTML = `<div class="setup"><div class="hero"><h1>${title}</h1><p>${help}</p></div>
-    <div class="row"><button class="btn primary" type="button" data-retry>Try again</button><a class="btn" href="#setup">Use another folder</a></div></div>`;
+  document.body.classList.add('blocked');
+  const button = (label) => `<button class="btn primary wide" type="button" data-retry>${label}</button>`;
+  const drive = folder && folder !== SAMPLE && ['broke', 'busy'].includes(art) ? `<a class="btn wide" href="https://drive.google.com/drive/folders/${esc(folder)}" target="_blank" rel="noopener">Open files in Drive</a>` : '';
+  const actions = code === 'lost' ? '<a class="btn primary wide" href="#">Go to Home</a><a class="btn wide" href="#sessions">See all sessions</a>'
+    : button(art === 'busy' ? 'Try now' : 'Try again') + drive + (me || again ? '' : '<a class="btn wide" href="#setup">Use another folder</a>');
+  main.innerHTML = stateHtml(art, title, text, actions, { off: 'Waiting for your connection…', busy: `Trying again in ${RETRY_IN} seconds`, broke: detail ? esc(detail) : '' }[art] ?? '');
+  main.querySelector('h2').focus({ preventScroll: true });
+  clearInterval(retryTimer);
+  if (art === 'off') check();
+  if (art !== 'busy') return;
+  let left = RETRY_IN;
+  retryTimer = setInterval(() => {
+    left -= 1;
+    if (left > 0) main.querySelector('.st-status span').textContent = `Trying again in ${left} second${left === 1 ? '' : 's'}`;
+    else { clearInterval(retryTimer); route({ force: true }); }
+  }, 1000);
 }
 
 const themePick = () => { try { return localStorage.getItem('theme') || 'dark'; } catch { return 'dark'; } };
@@ -1288,11 +1362,14 @@ const forget = (id) => { try { localStorage.removeItem(savedKey(id)); } catch { 
 
 async function load(id) {
   if (id === SAMPLE) return (await import('../sample.js')).default;
-  const res = await fetch(`/api/course?folder=${encodeURIComponent(id)}`);
+  const request = fetch(`/api/course?folder=${encodeURIComponent(id)}`);
+  request.then(reached, missed);
+  const res = await request;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw body.error ?? 'unknown';
   store.set(savedKey(id), body);
   store.set('last', id);
+  store.set(`savedAt:${id}`, Date.now());
   return body;
 }
 
@@ -1313,7 +1390,11 @@ const pageFor = (first, second) => {
 
 // `quiet` only looks for changes, and leaves the page alone if there are none.
 async function route({ force = false, quiet = false } = {}) {
+  const { classList } = document.body;
+  if (quiet && classList.contains('blocked')) return; // nothing to refresh under a problem screen
+  classList.remove('blocked');
   if (!quiet) $('new-session').hidden = true;
+  clearInterval(retryTimer);
   if (clientId && !me) return (hideSplash(), renderSignIn());
   let [folder, trackId] = readHash();
   if (me) {
@@ -1338,6 +1419,12 @@ async function route({ force = false, quiet = false } = {}) {
   if (folder === 'profile') {
     hideSplash();
     return renderProfile();
+  }
+  // An address nobody made, like a mistyped link.
+  const [first] = readHash();
+  if (me && !quiet && first && !PAGES[first] && !['mentees', 'setup', course?.id, me.course, ...(me.mentees ?? []).map((m) => m.course)].includes(first) && !asFolder(first)) {
+    hideSplash();
+    return renderProblem('lost');
   }
   // A mentee only ever opens their own course; the mentor opens a mentee's.
   const id = me ? (mentor() ? menteeFor(asFolder(folder) || course?.id).course : me.course)
@@ -1408,7 +1495,7 @@ async function route({ force = false, quiet = false } = {}) {
       course = null;
       forget(id);
       $('profile').hidden = true;
-      renderProblem(fault ? 'broken' : typeof error === 'string' ? error : 'unknown', fault);
+      renderProblem(fault ? 'broken' : typeof error === 'string' ? error : isNetwork(error) ? 'off' : 'unknown', fault, id);
       hideSplash();
     }
   }
@@ -1422,6 +1509,51 @@ function lookAgain() {
 }
 addEventListener('focus', lookAgain);
 document.addEventListener('visibilitychange', lookAgain);
+
+// The strip that says there is no internet, and that it is back.
+document.querySelector('.wrap > header').insertAdjacentHTML('afterend', '<div id="net" role="status" hidden></div>');
+const WIFI = '<path d="M5 12.9a10 10 0 0 1 14 0M8.5 16.4a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0M12 20h.01"/>';
+const NO_WIFI = '<path d="M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.900a10 10 0 0 1 5.2-2.700M19 12.900a10 10 0 0 0-2-1.500M2 8.800a15 15 0 0 1 4.2-2.600M22 8.800a15 15 0 0 0-11.3-3.700M12 20h.01"/>';
+let netTimer;
+function strip(paths, title, line, tone) {
+  $('net').className = tone;
+  $('net').innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg><span><b>${title}</b><small>${line}</small></span>`;
+  $('net').hidden = false;
+}
+function sayOffline() {
+  if (!isOff()) return;
+  clearTimeout(netTimer);
+  const [first, second] = readHash();
+  const at = store.get(`savedAt:${course?.id}`, 0);
+  const seen = at && (new Date(at).toDateString() === new Date().toDateString() ? new Date(at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }) : shortDate(at));
+  strip(NO_WIFI, "You're offline", first === 'chat' ? (second === 'buddy' ? 'Buddy answers when you are back' : 'Messages send when you are back') : seen ? `Showing your saved copy from ${seen}` : 'Daybook reconnects on its own', 'is-off');
+}
+// Back again, or signed in again: send what waited, then look for what is new.
+async function catchUp() {
+  const waited = await Promise.allSettled([sendWaiting(), me && !mentor() ? sendTicks(me.course) : null]);
+  if (course) await route({ force: true, quiet: true }).catch(() => {});
+  return waited.every((w) => w.status === 'fulfilled' && w.value !== false) && !isOff();
+}
+document.addEventListener('net', async ({ detail: { off } }) => {
+  if (off) return sayOffline();
+  if ($('net').hidden === false) strip(WIFI, 'Back online', 'Catching up…', 'is-on');
+  // A screen that was waiting for internet opens by itself.
+  if (main.querySelector('.state.is-off')) (retryWith ?? (() => route({ force: true })))();
+  else if (!me && $('google')) return location.reload();
+  const done = await catchUp();
+  if (isOff() || $('net').hidden) return;
+  if (done) strip(WIFI, 'Back online', 'Everything is up to date', 'is-on');
+  netTimer = setTimeout(() => { if (!isOff()) $('net').hidden = true; }, 3500);
+});
+addEventListener('hashchange', () => setTimeout(sayOffline));
+// Files, videos and calls open outside Daybook, so they can only wait.
+document.addEventListener('click', (event) => {
+  if (!isOff() || !event.target.closest('a[target="_blank"], [data-view], [data-play]')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  toast('That needs internet. It opens once you are back.');
+}, true);
+sayOffline();
 
 let toastTimer;
 function toast(text) {
@@ -1445,7 +1577,7 @@ function toggle(key, value, on) {
   const set = ticks(key);
   if (on) set.add(value); else set.delete(value);
   store.set(key, [...set]);
-  if (me) call('/api/work', { action: 'progress', kind: key.split(':')[0], key: value, on }).catch(() => toast('Saved on this phone only. Check your connection.'));
+  if (me) saveTick(course.id, key.split(':')[0], value, on).catch(() => toast('Saved here. It syncs when you are back online.'));
 }
 
 // A step was ticked: redraw its bar and count, and offer Submit once all are done.
@@ -1548,7 +1680,7 @@ document.addEventListener('click', (event) => {
     filter = hit.dataset.filter;
     renderHome('sessions');
     main.querySelector(`[data-filter="${filter}"]`).focus({ preventScroll: true });
-  } else if ('retry' in hit.dataset) route({ force: true });
+  } else if ('retry' in hit.dataset) (retryWith ?? (() => route({ force: true })))();
   else if ('skip' in hit.dataset) main.focus();
   else toast('This is a sample. With your folder, the file opens from Google Drive.');
 });
@@ -1623,6 +1755,11 @@ async function start() {
   if (!state.user) {
     me = null;
     leaveChat();
+    if (state.failed) {
+      hideSplash();
+      return renderProblem(isNetwork(state.failed) || state.failed.name === 'TimeoutError' ? 'off' : 'unknown', '', '', () => location.reload());
+    }
+    wasIn = Boolean(last);
     return route();
   }
   signedIn(state.user);
@@ -1633,9 +1770,10 @@ async function start() {
   if ($('dark-new').open) $('dark-new').addEventListener('close', () => guide(() => tellReplies(me, tellHome)), { once: true });
   else guide(() => tellReplies(me, tellHome));
   if (mentor()) checkScheduling();
-  await (mentor() ? loadTeam() : syncMentee(me)).catch(() => toast('Saved work could not be loaded.'));
+  await (mentor() ? loadTeam() : syncMentee(me)).catch((error) => isNetwork(error) || toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
+  sendWaiting();
 }
 
 if (['tabs', 'chat', 'unread', 'profile', 'subtitle', 'find', 'search', 'review', 'new-session', 'session', 'naming', 'dark-new', 'viewer', 'viewer-info'].every($)) { guide = startRail($('tabs')); decorate(); start(); }

@@ -1,5 +1,6 @@
 // Daybook Buddy's chat: questions about design, answered by an AI (api/buddy.js).
 import { call } from './account.js';
+import { isOff } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -126,6 +127,7 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
   const left = (count) => { if (count <= 5) $('left').textContent = count ? `${count} ${count === 1 ? 'question' : 'questions'} left today.` : 'That is all for today. Buddy is back tomorrow.'; };
   const ask = async (typed) => {
     if (waiting || (!typed && !shots.length)) return;
+    if (isOff()) { if (!box.value) box.value = typed; return toast('Buddy needs internet. Your question stays here.'); }
     const text = typed || 'What can I learn from this design?';
     const sent = shots;
     waiting = { mine: true, body: text, at: new Date().toISOString(), ...(sent.length && { pictures: sent }) };
