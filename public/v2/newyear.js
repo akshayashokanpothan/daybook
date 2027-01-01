@@ -1,9 +1,8 @@
-// The New Year look "Fresh page": a notebook edge on top, a page-a-day card on Home, and ink under the finger.
+// The New Year look "Fresh page": a notebook edge on top, and a page-a-day card on Home.
 // theme.js turns it on by the date (data-newyear on <html>), so it ends by itself. To remove it for good:
 // delete this file, its lines in app.js and theme.js, and the New Year block in styles.css.
 import { pixel } from './pixel.js';
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 const DAYS = 365;
 
 export const festive = () => 'newyear' in document.documentElement.dataset;
@@ -41,14 +40,6 @@ export function decorate() {
   if (!festive()) return;
   document.body.insertAdjacentHTML('afterbegin', '<div class="ny" aria-hidden="true"></div>');
   fit(document.querySelector('.ny'), rings);
-  if (still.matches) return;
-  const quiet = { capture: true, passive: true };
-  addEventListener('pointerdown', drop, quiet);
-  // A finger that scrolls the page only keeps sending touch events, so those are used for touch.
-  addEventListener('touchstart', ({ touches: [t] }) => lift(t), quiet);
-  addEventListener('touchmove', ({ touches: [t] }) => write(t), quiet);
-  addEventListener('mousedown', lift, quiet);
-  addEventListener('mousemove', (event) => { if (event.buttons & 1) write(event); }, quiet);
 }
 
 // The card at the top of Home, until it is closed. It sits outside the page's own content, so a refresh of
@@ -70,44 +61,4 @@ export function homeCard(name) {
     card.remove();
     document.getElementById('main').focus({ preventScroll: true });
   });
-}
-
-// Ink. It is drawn on a sheet over the whole screen that never takes a tap itself. As a popover the sheet is
-// above an open pop-up too; an older browser draws it under one.
-function ink(shape, ms) {
-  let sheet = document.querySelector('.ny-ink');
-  if (!sheet) {
-    sheet = document.createElement('div');
-    sheet.className = 'ny-ink';
-    sheet.setAttribute('aria-hidden', 'true');
-    sheet.innerHTML = '<svg></svg>';
-    if (sheet.showPopover) sheet.popover = 'manual';
-    document.body.append(sheet);
-    sheet.showPopover?.();
-  }
-  const svg = sheet.firstChild;
-  if (svg.childElementCount > 120) return;
-  svg.insertAdjacentHTML('beforeend', shape);
-  const mark = svg.lastChild;
-  setTimeout(() => { mark.remove(); if (!svg.childElementCount) sheet.remove(); }, ms);
-}
-
-// A touch leaves a drop,
-function drop({ clientX, clientY }) {
-  const turn = Math.random() * 6;
-  const splash = Array.from({ length: 9 }, (_, i) => {
-    const angle = turn + i / 9 * 2 * Math.PI;
-    const far = i % 2 ? 22 : 29;
-    return `<circle cx="${(Math.cos(angle) * far).toFixed(1)}" cy="${(Math.sin(angle) * far).toFixed(1)}" r="${i % 3 + 1.8}"/>`;
-  }).join('');
-  ink(`<g transform="translate(${clientX} ${clientY})"><g class="drop"><path d="M-13 0q3-13 13-12t11 11q-2 13-12 13t-12-12z"/>${splash}</g></g>`, 700);
-}
-
-// and dragging writes a line that dries up.
-let from;
-function lift({ clientX, clientY }) { from = [clientX, clientY]; }
-function write({ clientX, clientY }) {
-  if (!from || Math.hypot(clientX - from[0], clientY - from[1]) < 5) return;
-  ink(`<path class="line" d="M${from[0]} ${from[1]}L${clientX} ${clientY}"/>`, 1000);
-  from = [clientX, clientY];
 }

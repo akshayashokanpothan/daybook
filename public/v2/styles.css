@@ -865,14 +865,8 @@ body:has(.tabs:not([hidden]) [data-page="home"][aria-current]) .ny-card { displa
 .ny-card button { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .ny-card button i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--pen); font-size: 13px; font-style: normal; }
 .ny-card :focus-visible { outline-color: #2563EB; outline-offset: -3px; }
-.ny-ink { position: fixed; inset: 0; z-index: 30; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; pointer-events: none; }
-.ny-ink svg { display: block; width: 100%; height: 100%; fill: #2563EB; }
-.ny-ink .drop { animation: ny-drop .7s cubic-bezier(.1, .7, .3, 1) both; }
-.ny-ink .line { fill: none; stroke: #3B82F6; stroke-width: 5; stroke-linecap: round; animation: ny-dry 1s ease-in both; }
 @keyframes ny-beat { 50% { transform: scale(1.35); } }
 @keyframes ny-turn { from, 18% { transform: none; opacity: 1; } 34% { opacity: 1; } 40%, 97% { transform: rotateX(100deg); opacity: 0; } 98% { transform: none; opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes ny-drop { from { transform: scale(.2); opacity: 1; } 55% { opacity: 1; } to { transform: scale(1.1); opacity: 0; } }
-@keyframes ny-dry { from, 45% { opacity: 1; } to { opacity: 0; stroke-width: 1; } }
 /* A chat needs the whole height. */
 .chatting .ny { display: none; }
 [data-newyear] .chatting .wrap { padding-top: 0; }
