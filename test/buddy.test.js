@@ -93,3 +93,23 @@ test('a picture goes to Claude with its question, and is not kept', async () => 
   for (const images of [[jpeg, jpeg, jpeg, jpeg], ['https://x.test/a.jpg'], ['iVBORw0KGgo='], [{}], [`/9j/${'A'.repeat(700_000)}`]]) assert.equal((await send({ body: 'x', images }))[0], 400);
   assert.equal(calls.length, count);
 });
+
+test('an example is drawn, kept as a picture, and remembered', async () => {
+  const a = await signIn('a@x.com');
+  const svg = '<svg viewBox="0 0 360 270"><title>Tea & toast</title><rect width="9" height="9"/></svg>';
+  next = says(`Use 16 px.\n\n[[S1]]\n\n\`\`\`svg\n${svg}\n\`\`\``);
+  const [, { messages: [, answer] }] = await ask(a, 'Show me an example', [{ key: 'ui/4', label: 'UI Day 4' }]);
+  assert.equal(answer.body, 'Use 16 px.');
+  assert.equal(answer.session.key, 'ui/4');
+  assert.match(answer.drawing, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox.*Tea &amp; toast.*<\/svg>$/);
+  assert.equal((await history(a)).messages.at(-1).drawing, answer.drawing);
+  next = says('Sure.');
+  await ask(a, 'Make it blue');
+  assert.match(calls.at(-1).messages.at(-2).content, /^Use 16 px\.\n\n<svg/);
+  const { pullDrawing } = buddy;
+  assert.deepEqual(pullDrawing('Hi.\n<svg><rect'), { words: 'Hi.', drawing: null });
+  assert.deepEqual(pullDrawing('No tags, 3 < 4'), { words: 'No tags, 3 < 4', drawing: null });
+  for (const bad of ['<script>1</script>', '<image href="https://x.test/a"/>', '<rect onclick="x()"/>', '<foreignObject/><foreignObject >']) assert.equal(pullDrawing(`Hi.<svg>${bad}</svg>`).drawing, null);
+  next = says(svg);
+  assert.equal((await ask(a, 'Example'))[1].messages[1].body, 'Here is an example.');
+});

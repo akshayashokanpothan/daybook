@@ -11,10 +11,12 @@ const STARTERS = ['Padding vs margin?', 'What is a good contrast ratio?', 'When 
 const ABOUT = ['What works here?', 'What can I improve?', 'Is the spacing right?'];
 
 const PICTURE = '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>';
-// The quick options behind the plus. Those marked `after` need an answer to be about.
+// The AI sparkles: one large star and two small ones.
+const SPARKLES = '<svg class="sparkles" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4c.9 4.9 2.6 6.6 7.5 7.5-4.9.9-6.6 2.6-7.5 7.5-.9-4.9-2.6-6.6-7.5-7.5C7.4 10.6 9.1 8.9 10 4Z"/><path d="M18.5 2c.4 2.1 1.1 2.8 3.2 3.2-2.1.4-2.8 1.1-3.2 3.2-.4-2.1-1.1-2.8-3.2-3.2 2.1-.4 2.8-1.1 3.2-3.2Z"/><path d="M18.5 16c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6Z"/></svg>';
+// The quick options behind the sparkles. Those marked `after` need an answer to be about.
 const QUICK = [
   { text: 'Explain it simpler', ask: 'Explain that again in simpler words.', after: true, icon: '<path d="M9 18h6M10 22h4M15.1 14c.2-1 .7-1.7 1.4-2.5A4.7 4.7 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.2 1.5 1.4 2.5"/>' },
-  { text: 'Show an example', ask: 'Show me a real example of that.', after: true, icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>' },
+  { text: 'Show an example', note: 'Buddy draws it for you', ask: 'Show me an example of that.', after: true, icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>' },
   { text: 'Quiz me', ask: 'Quiz me on something from my latest sessions. Ask one question at a time.', icon: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>' },
 ];
 const MOST = 3; // pictures in one question
@@ -53,8 +55,22 @@ const marked = (text) => esc(text)
   .replace(/^[-*•] +(.+)$/gm, '<span class="point">$1</span>')
   .replace(/<\/span>\n+/g, '</span>\n').replace(/<\/span>\n(?=<span class="point">)/g, '</span>');
 
+// What Buddy drew is shown as a picture, never as part of the page, so nothing in it can run.
+const asImage = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+const drawnHtml = (svg) => {
+  const title = svg.match(/<title>([^<]{1,160})<\/title>/)?.[1].replace(/&amp;/g, '&') ?? 'Example';
+  return `<button type="button" class="drawn" data-zoom><img src="${asImage(svg)}" alt="${esc(title)}"><span class="sr">Open larger</span></button>`;
+};
 const messageHtml = (m, before) => `${before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`}
-  <li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Buddy'}: </span><div class="bubble"><p>${m.pictures ? `<span class="shots">${m.pictures.map((src) => `<img src="${src}" alt="Your image">`).join('')}</span>` : m.images ? `<span class="about">${m.images} ${m.images === 1 ? 'image' : 'images'}</span>` : ''}${m.mine ? esc(m.body) : marked(m.body)}${m.session ? `<a class="from" href="#sessions/${esc(encodeURIComponent(m.session.key.split('/')[0]))}" data-session="${esc(m.session.key.split('/')[1])}">${icon('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>')}<span>${esc(m.session.label)}</span></a>` : ''}<small class="when">${time(m.at)}</small></p></div></li>`;
+  <li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Buddy'}: </span><div class="bubble"><p>${m.pictures ? `<span class="shots">${m.pictures.map((src) => `<img src="${src}" alt="Your image">`).join('')}</span>` : m.images ? `<span class="about">${m.images} ${m.images === 1 ? 'image' : 'images'}</span>` : ''}${m.mine ? esc(m.body) : marked(m.body)}${m.drawing ? drawnHtml(m.drawing) : ''}${m.session ? `<a class="from" href="#sessions/${esc(encodeURIComponent(m.session.key.split('/')[0]))}" data-session="${esc(m.session.key.split('/')[1])}">${icon('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>')}<span>${esc(m.session.label)}</span></a>` : ''}<small class="when">${time(m.at)}</small></p></div></li>`;
+
+function zoom({ src, alt }) {
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="zoomed" aria-label="${esc(alt)}"><img src="${src}" alt="${esc(alt)}"><button type="button" class="round">${icon('<path d="M18 6 6 18M6 6l12 12"/>')}<span class="sr">Close</span></button></dialog>`);
+  const box = document.querySelector('.zoomed');
+  box.addEventListener('close', () => box.remove());
+  box.addEventListener('click', (event) => { event.stopPropagation(); box.close(); });
+  box.showModal();
+}
 
 // `chat` is the page's own record of what is open; `current` says if it still is.
 export async function showBuddy({ main, back, current, sessions, toast }) {
@@ -65,7 +81,7 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     <form class="composer buddy-box" id="composer" novalidate><p class="fine" id="left">Buddy is AI. It can be wrong.</p>
       <div class="picked-file" id="shots" hidden></div>
       <div class="quick-menu" id="quick-menu" hidden></div><input type="file" id="shot" accept="image/*" multiple hidden>
-      <div class="write"><button type="button" class="clip" id="plus" aria-haspopup="true" aria-expanded="false" aria-controls="quick-menu">${icon('<path d="M12 5v14M5 12h14"/>')}<span class="sr">Quick options</span></button><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
+      <div class="write"><button type="button" class="clip" id="plus" aria-haspopup="true" aria-expanded="false" aria-controls="quick-menu">${SPARKLES}${icon('<path d="M18 6 6 18M6 6l12 12"/>')}<span class="sr">Quick options</span></button><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
   const button = main.querySelector('.send');
   let messages = [];
@@ -92,7 +108,7 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     $('plus').setAttribute('aria-expanded', open);
     if (!open) return;
     const answered = messages.some((m) => !m.mine);
-    $('quick-menu').innerHTML = `<button type="button" data-shot>${icon(PICTURE)}<span>Image reference<small>Ask about a screen or design</small></span></button>${QUICK.map((q, i) => (q.after && !answered ? '' : `<button type="button" data-quick="${i}">${icon(q.icon)}<span>${q.text}</span></button>`)).join('')}${answered ? `<b>Quick questions</b>${STARTERS.map((text) => `<button type="button" class="ready" data-ready>${text}</button>`).join('')}` : ''}`;
+    $('quick-menu').innerHTML = `<button type="button" data-shot>${icon(PICTURE)}<span>Image reference<small>Ask about a screen or design</small></span></button>${QUICK.map((q, i) => (q.after && !answered ? '' : `<button type="button" data-quick="${i}">${icon(q.icon)}<span>${q.text}${q.note ? `<small>${q.note}</small>` : ''}</span></button>`)).join('')}${answered ? `<b>Quick questions</b>${STARTERS.map((text) => `<button type="button" class="ready" data-ready>${text}</button>`).join('')}` : ''}`;
     $('quick-menu').querySelector('button').focus({ preventScroll: true });
   };
   const bottom = () => scrollTo(0, document.documentElement.scrollHeight);
@@ -182,7 +198,13 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
   $('thread').addEventListener('click', (event) => {
     const starter = event.target.closest('[data-ask-buddy]');
     if (starter) ask(starter.textContent);
+    const drawn = event.target.closest('[data-zoom]');
+    if (drawn) zoom(drawn.querySelector('img'));
   });
+  // A drawing the browser can't read is taken away; the words still stand.
+  $('thread').addEventListener('error', (event) => event.target.closest?.('.drawn')?.remove(), true);
+  // Pictures get their height late, so the newest message is brought back into view.
+  $('thread').addEventListener('load', (event) => { if (event.target.closest?.('.msg:last-child')) bottom(); }, true);
   const load = async () => {
     try {
       const data = await call('/api/buddy');
