@@ -13,10 +13,10 @@ const ABOUT = ['What works here?', 'What can I improve?', 'Is the spacing right?
 const PICTURE = '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>';
 // The AI sparkles: one large star and two small ones.
 const SPARKLES = '<svg class="sparkles" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4c.9 4.9 2.6 6.6 7.5 7.5-4.9.9-6.6 2.6-7.5 7.5-.9-4.9-2.6-6.6-7.5-7.5C7.4 10.6 9.1 8.9 10 4Z"/><path d="M18.5 2c.4 2.1 1.1 2.8 3.2 3.2-2.1.4-2.8 1.1-3.2 3.2-.4-2.1-1.1-2.8-3.2-3.2 2.1-.4 2.8-1.1 3.2-3.2Z"/><path d="M18.5 16c.3 1.7.9 2.3 2.6 2.6-1.7.3-2.3.9-2.6 2.6-.3-1.7-.9-2.3-2.6-2.6 1.7-.3 2.3-.9 2.6-2.6Z"/></svg>';
-// The quick options behind the sparkles. Those marked `after` need an answer to be about.
+// The quick options behind the sparkles. Those marked `after` need an answer to be about; `first` is asked when there is none yet.
 const QUICK = [
   { text: 'Explain it simpler', ask: 'Explain that again in simpler words.', after: true, icon: '<path d="M9 18h6M10 22h4M15.1 14c.2-1 .7-1.7 1.4-2.5A4.7 4.7 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.2 1.5 1.4 2.5"/>' },
-  { text: 'Show an example', note: 'Buddy draws it for you', ask: 'Show me an example of that.', after: true, icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>' },
+  { text: 'Show an example', note: 'Buddy draws it for you', ask: 'Show me an example of that.', first: 'Show me an example of good spacing on a screen.', icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>' },
   { text: 'Quiz me', ask: 'Quiz me on something from my latest sessions. Ask one question at a time.', icon: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>' },
 ];
 const MOST = 3; // pictures in one question
@@ -81,6 +81,7 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     <form class="composer buddy-box" id="composer" novalidate><p class="fine" id="left">Buddy is AI. It can be wrong.</p>
       <div class="picked-file" id="shots" hidden></div>
       <div class="quick-menu" id="quick-menu" hidden></div><input type="file" id="shot" accept="image/*" multiple hidden>
+      ${has(QUICK_TRIED) ? '' : '<p class="quick-tip" id="quick-tip">Tap for quick options</p>'}
       <div class="write"><button type="button" class="clip" id="plus" aria-haspopup="true" aria-expanded="false" aria-controls="quick-menu">${SPARKLES}${icon('<path d="M18 6 6 18M6 6l12 12"/>')}<span class="sr">Quick options</span></button><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
   const button = main.querySelector('.send');
@@ -107,6 +108,8 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     $('quick-menu').hidden = !open;
     $('plus').setAttribute('aria-expanded', open);
     if (!open) return;
+    keep(QUICK_TRIED);
+    $('quick-tip')?.remove();
     const answered = messages.some((m) => !m.mine);
     $('quick-menu').innerHTML = `<button type="button" data-shot>${icon(PICTURE)}<span>Image reference<small>Ask about a screen or design</small></span></button>${QUICK.map((q, i) => (q.after && !answered ? '' : `<button type="button" data-quick="${i}">${icon(q.icon)}<span>${q.text}${q.note ? `<small>${q.note}</small>` : ''}</span></button>`)).join('')}${answered ? `<b>Quick questions</b>${STARTERS.map((text) => `<button type="button" class="ready" data-ready>${text}</button>`).join('')}` : ''}`;
     $('quick-menu').querySelector('button').focus({ preventScroll: true });
@@ -168,7 +171,10 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     menu(false);
     if ('shot' in choice.dataset) $('shot').click();
     else if ('ready' in choice.dataset) ask(choice.textContent);
-    else ask(QUICK[choice.dataset.quick].ask);
+    else {
+      const { ask: words, first } = QUICK[choice.dataset.quick];
+      ask(first && !messages.some((m) => !m.mine) ? first : words);
+    }
   });
   // A tap elsewhere or Escape closes the menu.
   main.addEventListener('click', () => { if (current() && !$('quick-menu').hidden) menu(false); });
@@ -218,31 +224,48 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     }
   };
   await load();
+  if (openMenu && current()) menu(true);
+  openMenu = false;
 }
 
 const TOLD = 'buddyTold';
 const told = () => { try { localStorage.setItem(TOLD, '1'); } catch { /* private mode */ } };
 
-// Said once on each device, after the earlier guides, and only when Buddy can answer.
+// Shown once on each device, after the earlier guides, and only when Buddy can answer.
+// Whoever has not met Buddy yet gets the introduction in the same guide.
+const QUICK_TOLD = 'buddyQuickTold';
+const QUICK_TRIED = 'buddyQuickTried';
+const has = (key) => { try { return Boolean(localStorage.getItem(key)); } catch { return true; } };
+const keep = (key) => { try { localStorage.setItem(key, '1'); } catch { /* private mode */ } };
+let openMenu = false; // "Try it" opens the chat with its menu already open
+
 export async function tellBuddy() {
-  try { if (localStorage.getItem(TOLD)) return; } catch { return; }
-  if (location.hash === '#chat/buddy') return told();
+  if (has(QUICK_TOLD)) return;
+  const met = has(TOLD) || location.hash === '#chat/buddy';
   const { buddy } = await call('/api/chat').catch(() => ({}));
   // Anything else on screen goes first; this waits for the next visit.
-  if (!buddy || document.querySelector('dialog[open]') || location.hash === '#chat/buddy') return;
+  if (!buddy || document.querySelector('dialog[open]')) return;
+  const row = (paths, text) => `<span>${icon(paths)}${text}</span>`;
   document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup buddy-new" aria-labelledby="buddy-head">
-    <div class="demo demo-buddy" aria-hidden="true"><p>When do I use auto layout?</p><div>${BUDDY}<p><i></i><i></i><i></i><span>When things sit in a row or a stack.</span></p></div></div>
-    <h2 id="buddy-head">Daybook now has a Buddy</h2>
-    <p class="note">Ask your design doubts with your Buddy, any time. You will find it in your chats.</p>
-    <button type="button" class="btn primary wide" data-to-buddy>Ask Buddy</button><button type="button" class="btn wide">Got it</button></dialog>`);
+    <div class="demo demo-quick" aria-hidden="true">
+      <div class="q-menu">${row(PICTURE, 'Image reference')}${row(QUICK[1].icon, 'Show an example')}${row(QUICK[2].icon, 'Quiz me')}</div>
+      <div class="q-answer">${BUDDY}<p>Here is one.<svg viewBox="0 0 150 62"><rect width="71" height="62" rx="8"/><rect x="79" width="71" height="62" rx="8"/><path class="q-text" d="M5 9h36M5 17h24M91 15h34M91 24h22"/><path class="q-button" d="M9 29h53M95 45h39"/></svg></p></div>
+      <div class="q-bar"><i>${SPARKLES}</i>Ask a design doubt</div></div>
+    <h2 id="buddy-head">${met ? 'Ask Buddy in one tap' : 'Daybook now has a Buddy'}</h2>
+    ${met ? '' : '<p class="note">Ask your design doubts with your Buddy, any time. Buddy is in your chats.</p>'}
+    <ol class="steps-3"><li>Tap the sparkles beside the text bar.</li><li>Pick an option: add an image, see an example drawn, or take a quiz.</li><li>Buddy answers. No typing needed.</li></ol>
+    <button type="button" class="btn primary wide" data-to-buddy>Try it</button><button type="button" class="btn wide">Got it</button></dialog>`);
   const box = document.querySelector('.buddy-new');
-  box.addEventListener('close', () => { told(); box.remove(); });
+  box.addEventListener('close', () => { told(); keep(QUICK_TOLD); box.remove(); });
   box.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
     event.stopPropagation();
     box.close();
-    if ('toBuddy' in button.dataset) location.hash = '#chat/buddy';
+    if (!('toBuddy' in button.dataset)) return;
+    if (location.hash === '#chat/buddy' && $('plus')) return $('plus').click();
+    openMenu = true;
+    location.hash = '#chat/buddy';
   });
   box.showModal();
 }
