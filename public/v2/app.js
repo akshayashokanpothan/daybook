@@ -572,9 +572,11 @@ function todayAttendHtml() {
   const sessions = course.calls ? planned : withAll(planned, names);
   if (!sessions.length) return '<div id="attend-today"></div>';
   const marked = sessions.filter((s) => s.marked).length;
+  // Done for the day: it leaves Home. The register on the mentee's page still changes it.
+  if (marked === sessions.length) return '<div id="attend-today"></div>';
   const name = menteeFor(course.id).name?.split(' ')[0] || 'Your mentee';
   return `<section class="panel" id="attend-today"><div class="line"><span>Today's attendance</span><small>${esc(name)}</small></div>
-    <div class="attend dots"><i class="${partClass(parts(planned))}"></i><span><b>${marked === sessions.length ? 'All marked' : `${marked} of ${sessions.length} marked`}</b><small>${esc(name)}'s circle for today</small></span></div>${attendRows(today, sessions)}</section>`;
+    <div class="attend dots"><i class="${partClass(parts(planned))}"></i><span><b>${marked} of ${sessions.length} marked</b><small>${esc(name)}'s circle for today</small></span></div>${attendRows(today, sessions)}</section>`;
 }
 
 function monthAttendHtml() {
@@ -611,8 +613,10 @@ function refreshDays() {
 setInterval(refreshDays, 60_000);
 
 let marking = Promise.resolve(); // one at a time, so that quick taps are saved in order
-function markDay({ dataset, ariaPressed }) {
-  const { mark, state } = dataset;
+function markDay(button) {
+  const { mark, state } = button.dataset;
+  const { ariaPressed } = button;
+  const onHome = button.closest('#attend-today');
   const folder = course.id;
   const put = (value) => {
     const marks = store.get(`marks:${folder}`, {});
@@ -624,8 +628,10 @@ function markDay({ dataset, ariaPressed }) {
   // A second tap on the same button takes the mark away.
   const next = ariaPressed === 'true' ? '' : state;
   put(next);
+  const finished = onHome && $('attend-today') && !$('attend-today').firstChild;
+  const name = menteeFor(folder).name?.split(' ')[0] || 'your mentee';
   marking = marking.then(() => call('/api/work', { action: 'attend', course: folder, day: mark, state: next })).then(
-    () => toast(next ? `Marked ${DAY_SAYS[next]}.` : 'Mark removed.'),
+    () => toast(finished ? `All marked. To change it, open ${name} in Mentees.` : next ? `Marked ${DAY_SAYS[next]}.` : 'Mark removed.'),
     () => { put(before); toast('Not saved. Check your connection and try again.'); });
 }
 
