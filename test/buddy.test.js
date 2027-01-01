@@ -73,3 +73,23 @@ test('Buddy has a daily limit and needs a sign-in, a question and a key', async 
   await db.query("UPDATE buddy SET at = now() - interval '1 day'");
   assert.equal((await ask(a, 'Next day'))[0], 200);
 });
+
+test('a picture goes to Claude with its question, and is not kept', async () => {
+  const mentor = await signIn('mentor@x.com');
+  const send = async (body) => { const res = await buddy.POST(request(body, mentor), { client }); return [res.status, await res.json()]; };
+  const jpeg = '/9j/4AAQSkZJRg==';
+  next = says('Good spacing.');
+  const [status, { messages }] = await send({ body: 'What works here?', images: [jpeg] });
+  assert.equal(status, 200);
+  assert.equal(messages[0].images, 1);
+  assert.deepEqual(calls.at(-1).messages.at(-1).content.map((c) => c.type), ['image', 'text']);
+  assert.doesNotMatch(JSON.stringify((await db.query('SELECT * FROM buddy')).rows), /9j/);
+  // A follow-up in the same visit sees it again; later it is only mentioned.
+  await send({ body: 'And the button?', again: { id: messages[0].id, images: [jpeg] } });
+  assert.equal(calls.at(-1).messages[0].content[0].source.data, jpeg);
+  await send({ body: 'Later' });
+  assert.equal(calls.at(-1).messages[0].content, '(1 image, no longer available)\nWhat works here?');
+  const count = calls.length;
+  for (const images of [[jpeg, jpeg, jpeg, jpeg], ['https://x.test/a.jpg'], ['iVBORw0KGgo='], [{}], [`/9j/${'A'.repeat(700_000)}`]]) assert.equal((await send({ body: 'x', images }))[0], 400);
+  assert.equal(calls.length, count);
+});

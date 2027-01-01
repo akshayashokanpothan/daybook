@@ -7,6 +7,39 @@ const icon = (paths) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="n
 export const BUDDY = '<img class="face" src="/v2/buddy.svg" alt="">';
 export const AI = '<span class="ai">AI</span>';
 const STARTERS = ['Padding vs margin?', 'What is a good contrast ratio?', 'When do I use auto layout?', 'How do I write a good survey question?'];
+// Ready questions for a picture, shown beside it.
+const ABOUT = ['What works here?', 'What can I improve?', 'Is the spacing right?'];
+
+const PICTURE = '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>';
+// The quick options behind the plus. Those marked `after` need an answer to be about.
+const QUICK = [
+  { text: 'Explain it simpler', ask: 'Explain that again in simpler words.', after: true, icon: '<path d="M9 18h6M10 22h4M15.1 14c.2-1 .7-1.7 1.4-2.5A4.7 4.7 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.2 1.5 1.4 2.5"/>' },
+  { text: 'Show an example', ask: 'Show me a real example of that.', after: true, icon: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>' },
+  { text: 'Quiz me', ask: 'Quiz me on something from my latest sessions. Ask one question at a time.', icon: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>' },
+];
+const MOST = 3; // pictures in one question
+
+// A picture as a JPEG small enough to send. It is only for this question and is never stored.
+async function shrink(file) {
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+    for (const [longest, quality] of [[1568, .85], [1568, .6], [1100, .6]]) {
+      const scale = Math.min(1, longest / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const paint = canvas.getContext('2d');
+      paint.fillStyle = '#fff';
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+      paint.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', quality);
+      if (data.length < 690_000) return data;
+    }
+    throw new Error('too_big');
+  } finally { URL.revokeObjectURL(image.src); }
+}
 
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
 const dayName = (iso) => {
@@ -21,7 +54,7 @@ const marked = (text) => esc(text)
   .replace(/<\/span>\n+/g, '</span>\n').replace(/<\/span>\n(?=<span class="point">)/g, '</span>');
 
 const messageHtml = (m, before) => `${before && dayName(before.at) === dayName(m.at) ? '' : `<li class="day">${dayName(m.at)}</li>`}
-  <li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Buddy'}: </span><div class="bubble"><p>${m.mine ? esc(m.body) : marked(m.body)}${m.session ? `<a class="from" href="#sessions/${esc(encodeURIComponent(m.session.key.split('/')[0]))}" data-session="${esc(m.session.key.split('/')[1])}">${icon('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>')}<span>${esc(m.session.label)}</span></a>` : ''}<small class="when">${time(m.at)}</small></p></div></li>`;
+  <li class="msg${m.mine ? ' me' : ''}"><span class="sr">${m.mine ? 'You' : 'Buddy'}: </span><div class="bubble"><p>${m.pictures ? `<span class="shots">${m.pictures.map((src) => `<img src="${src}" alt="Your image">`).join('')}</span>` : m.images ? `<span class="about">${m.images} ${m.images === 1 ? 'image' : 'images'}</span>` : ''}${m.mine ? esc(m.body) : marked(m.body)}${m.session ? `<a class="from" href="#sessions/${esc(encodeURIComponent(m.session.key.split('/')[0]))}" data-session="${esc(m.session.key.split('/')[1])}">${icon('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>')}<span>${esc(m.session.label)}</span></a>` : ''}<small class="when">${time(m.at)}</small></p></div></li>`;
 
 // `chat` is the page's own record of what is open; `current` says if it still is.
 export async function showBuddy({ main, back, current, sessions, toast }) {
@@ -30,11 +63,38 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
   main.innerHTML = `<header class="chatbar"><a class="round" href="${back}">${icon('<path d="M15 18L9 12L15 6"/>')}<span class="sr">Back</span></a>${BUDDY}<div><h1>Daybook Buddy${AI}</h1><p>Design doubts, any time</p></div></header>
     <ol class="thread" id="thread" aria-live="polite"><li class="day">Loading messages</li></ol>
     <form class="composer buddy-box" id="composer" novalidate><p class="fine" id="left">Buddy is AI. It can be wrong.</p>
-      <div class="write"><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
+      <div class="picked-file" id="shots" hidden></div>
+      <div class="quick-menu" id="quick-menu" hidden></div><input type="file" id="shot" accept="image/*" multiple hidden>
+      <div class="write"><button type="button" class="clip" id="plus" aria-haspopup="true" aria-expanded="false" aria-controls="quick-menu">${icon('<path d="M12 5v14M5 12h14"/>')}<span class="sr">Quick options</span></button><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
   const button = main.querySelector('.send');
   let messages = [];
   let waiting = null; // the question being answered
+  let shots = []; // pictures waiting above the box, as data addresses
+  const kept = new Map(); // the pictures of this visit, by message
+  const showShots = () => {
+    $('shots').hidden = !shots.length;
+    $('shots').innerHTML = shots.map((src, i) => `<span class="thumb"><img src="${src}" alt="Image ${i + 1}"><button type="button" data-drop="${i}" aria-label="Remove image ${i + 1}">✕</button></span>`).join('') + (shots.length ? `<div class="asks">${ABOUT.map((text) => `<button type="button" class="chip" data-about>${text}</button>`).join('')}</div>` : '');
+    box.placeholder = shots.length ? 'Ask about this image' : 'Ask a design doubt';
+  };
+  const add = async (files) => {
+    const list = files.slice(0, MOST - shots.length);
+    if (list.length < files.length) toast(`${MOST} images at a time. The rest were left out.`);
+    const ready = (await Promise.all(list.map((file) => shrink(file).catch(() => null)))).filter(Boolean);
+    if (!current()) return;
+    if (ready.length < list.length) toast('That image could not be opened. Try a PNG or JPEG.');
+    shots = [...shots, ...ready].slice(0, MOST);
+    showShots();
+    box.focus({ preventScroll: true });
+  };
+  const menu = (open) => {
+    $('quick-menu').hidden = !open;
+    $('plus').setAttribute('aria-expanded', open);
+    if (!open) return;
+    const answered = messages.some((m) => !m.mine);
+    $('quick-menu').innerHTML = `<button type="button" data-shot>${icon(PICTURE)}<span>Image reference<small>Ask about a screen or design</small></span></button>${QUICK.map((q, i) => (q.after && !answered ? '' : `<button type="button" data-quick="${i}">${icon(q.icon)}<span>${q.text}</span></button>`)).join('')}${answered ? `<b>Quick questions</b>${STARTERS.map((text) => `<button type="button" class="ready" data-ready>${text}</button>`).join('')}` : ''}`;
+    $('quick-menu').querySelector('button').focus({ preventScroll: true });
+  };
   const bottom = () => scrollTo(0, document.documentElement.scrollHeight);
   const grow = () => { box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 130)}px`; };
   const draw = () => {
@@ -45,22 +105,30 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     bottom();
   };
   const left = (count) => { if (count <= 5) $('left').textContent = count ? `${count} ${count === 1 ? 'question' : 'questions'} left today.` : 'That is all for today. Buddy is back tomorrow.'; };
-  const ask = async (text) => {
-    if (waiting || !text) return;
-    waiting = { mine: true, body: text, at: new Date().toISOString() };
+  const ask = async (typed) => {
+    if (waiting || (!typed && !shots.length)) return;
+    const text = typed || 'What can I learn from this design?';
+    const sent = shots;
+    waiting = { mine: true, body: text, at: new Date().toISOString(), ...(sent.length && { pictures: sent }) };
+    const before = [...messages].reverse().find((m) => kept.has(m.id));
+    const bare = (list) => list.map((src) => src.slice(src.indexOf(',') + 1));
+    shots = [];
+    showShots();
     box.value = '';
     grow();
     button.disabled = true;
     draw();
     try {
-      const data = await call('/api/buddy', { body: text, sessions: sessions() });
+      const data = await call('/api/buddy', { body: text, sessions: sessions(), images: bare(sent), ...(before && !sent.length && { again: { id: before.id, images: bare(kept.get(before.id)) } }) });
       if (!current()) return;
+      if (sent.length) kept.set(data.messages[0].id, data.messages[0].pictures = sent);
       messages = [...messages, ...data.messages];
       left(data.left);
     } catch (error) {
       if (!current()) return;
       // The question goes back into the box, ready to send again.
-      if (!box.value) box.value = text;
+      if (!box.value) box.value = typed;
+      if (!shots.length) { shots = sent; showShots(); }
       if (error.message === 'limit') left(0);
       toast(error.message === 'limit' ? 'You have used all your questions for today.' : 'Buddy could not answer just now. Try again in a minute.');
     }
@@ -75,6 +143,40 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || matchMedia('(pointer: coarse)').matches) return;
     event.preventDefault();
     ask(box.value.trim());
+  });
+  $('plus').addEventListener('click', (event) => { event.stopPropagation(); menu($('quick-menu').hidden); });
+  $('quick-menu').addEventListener('click', (event) => {
+    event.stopPropagation();
+    const choice = event.target.closest('button');
+    if (!choice) return;
+    menu(false);
+    if ('shot' in choice.dataset) $('shot').click();
+    else if ('ready' in choice.dataset) ask(choice.textContent);
+    else ask(QUICK[choice.dataset.quick].ask);
+  });
+  // A tap elsewhere or Escape closes the menu.
+  main.addEventListener('click', () => { if (current() && !$('quick-menu').hidden) menu(false); });
+  $('composer').addEventListener('keydown', (event) => { if (event.key === 'Escape' && !$('quick-menu').hidden) { menu(false); $('plus').focus(); } });
+  $('shot').addEventListener('change', (event) => {
+    event.stopPropagation();
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (files.length) add(files);
+  });
+  $('shots').addEventListener('click', (event) => {
+    const about = event.target.closest('[data-about]');
+    if (about) { event.stopPropagation(); return ask(about.textContent); }
+    const button = event.target.closest('[data-drop]');
+    if (!button) return;
+    event.stopPropagation();
+    shots = shots.filter((_, i) => i !== Number(button.dataset.drop));
+    showShots();
+  });
+  box.addEventListener('paste', (event) => {
+    const files = [...event.clipboardData?.files ?? []].filter((f) => f.type.startsWith('image/'));
+    if (!files.length || event.clipboardData.getData('text/plain')) return;
+    event.preventDefault();
+    add(files);
   });
   $('composer').addEventListener('submit', (event) => { event.preventDefault(); event.stopPropagation(); ask(box.value.trim()); });
   $('thread').addEventListener('click', (event) => {
