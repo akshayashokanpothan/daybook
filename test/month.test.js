@@ -48,3 +48,12 @@ test('the calendar gives each session once, without private details', () => {
   const out = calledSessions([event, event, { ...event, status: 'cancelled' }, { ...event, summary: 'Dentist' }], 'P [Mo & Ann]', at(5, 20));
   assert.deepEqual(out, [ux(5)]);
 });
+
+test('the mentor\'s mark has the last word, and taking it away goes back to automatic', () => {
+  const marked = (now, marks, held = [], calls = both) => dayParts(daySessions({ calls, held, marks, date: at(5, 0), now }));
+  assert.deepEqual(marked(at(5, 11), { '2027-01-05/UI': 'done' }), ['done', '']); // while it is still on
+  assert.deepEqual(marked(at(6, 9), { '2027-01-05/UI': 'missed' }, [filed('UI', 5), filed('UX', 5)]), ['missed', 'done']); // files, but nobody came
+  assert.deepEqual(marked(at(6, 9), { '2027-01-05/UX': 'done' }), ['missed', 'done']); // came, no files
+  assert.deepEqual(marked(at(6, 9), { '2027-01-05/UX': 'done' }, [], []), ['', 'done']); // off the calendar
+  assert.deepEqual(marked(at(6, 9), { '2027-01-04/UX': 'done' }), ['missed', 'missed']); // another day
+});

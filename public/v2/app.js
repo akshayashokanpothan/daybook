@@ -8,7 +8,7 @@ import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
 import { startRail } from './rail.js';
-import { courseKey, dayParts, daySessions } from './month.js';
+import { courseKey, dateKey, dayParts, daySessions } from './month.js';
 import { decorate, festive, homeCard, pageLine } from './newyear.js';
 
 const SAMPLE = 'sample';
@@ -178,6 +178,11 @@ function when(start, end) {
 const comingUp = () => (course?.upcoming ?? []).filter((s) => Date.parse(s.end) > Date.now()).slice(0, 2);
 
 document.addEventListener('visibilitychange', () => { if (me && document.visibilityState === 'visible') checkUnread(); });
+// Coming back to an app left open brings in what the mentor marked meanwhile.
+document.addEventListener('visibilitychange', () => {
+  if (!me || mentor() || document.visibilityState !== 'visible') return;
+  call('/api/work').then(({ attendance }) => { if (attendance) { store.set(`marks:${me.course}`, attendance); refreshDays(); } }, () => { /* the next visit tries again */ });
+});
 
 const ticks = (key) => new Set(store.get(key, []));
 const subKey = (courseId) => `sub:${courseId}`;
@@ -502,33 +507,124 @@ function newestSession() {
 }
 const latestTrack = () => newestSession()?.track ?? course.tracks[0];
 
+const DAY_SAYS = { done: 'present', missed: 'missed', '': 'to come' };
+// What was held on each day, for the circles here and the mentor's attendance.
+function dayReader() {
+  const held = datedDays().filter(({ day }) => day.files.length).map(({ track, time }) => ({ course: track.name, time }));
+  const { calls } = course;
+  const marks = store.get(`marks:${course.id}`, {});
+  const names = [...new Set([...course.tracks.map((t) => t.name), ...(calls ?? []).map((c) => c.course)].map(courseKey))];
+  return {
+    names,
+    on: (time) => daySessions({ calls, held, marks, date: time }),
+    parts: (sessions) => dayParts(sessions, names.length < 2),
+    says: (time, sessions) => `${shortDate(time)}${sessions.length ? `: ${sessions.map((s) => `${s.key ?? 'Session'} ${DAY_SAYS[s.state]}`).join(', ')}` : ''}`,
+  };
+}
+const partClass = ([ring, centre]) => [ring && `ring-${ring}`, centre && `centre-${centre}`].filter(Boolean).join(' ');
+const countOf = (days, state) => days.flat().filter((s) => s.state === state).length;
+// The midnights of a month.
+const monthDays = (year, month) => Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => new Date(year, month, i + 1).getTime());
+
 // This month as circles, one a day: the ring is the day's first session, the centre its second (month.js).
 function monthHtml() {
   const now = new Date();
-  const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const held = datedDays().filter(({ day }) => day.files.length).map(({ track, time }) => ({ course: track.name, time }));
-  const { calls } = course;
-  const oneCourse = new Set([...course.tracks.map((t) => t.name), ...(calls ?? []).map((c) => c.course)].map(courseKey)).size < 2;
-  const on = (y, m, d) => daySessions({ calls, held, date: new Date(y, m, d).getTime(), now: now.getTime() });
-  const count = (days, state) => days.flat().filter((s) => s.state === state).length;
-  const days = Array.from({ length }, (_, i) => on(now.getFullYear(), now.getMonth(), i + 1));
-  const week = Array.from({ length: 7 }, (_, i) => on(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + i));
+  const today = new Date().setHours(0, 0, 0, 0);
+  const { on, parts, says } = dayReader();
+  const times = monthDays(now.getFullYear(), now.getMonth());
+  const days = times.map(on);
+  const week = Array.from({ length: 7 }, (_, i) => on(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + i).getTime()));
   const month = now.toLocaleDateString('en-GB', { month: 'long' });
-  const SAYS = { done: 'done', missed: 'missed', '': 'to come' };
-  const dots = days.map((sessions, i) => {
-    const [ring, centre] = dayParts(sessions, oneCourse);
-    const state = [ring && `ring-${ring}`, centre && `centre-${centre}`, i + 1 > now.getDate() && 'ahead', i + 1 === now.getDate() && 'now'].filter(Boolean).join(' ');
-    const title = sessions.length ? ` title="${i + 1} ${month.slice(0, 3)}: ${sessions.map((s) => `${s.key ?? 'Session'} ${SAYS[s.state]}`).join(', ')}"` : '';
-    return `<i class="${state}"${title}></i>`;
-  }).join('');
-  const missed = count(days, 'missed');
+  const dots = days.map((sessions, i) => `<i class="${[partClass(parts(sessions)), times[i] > today && 'ahead', times[i] === today && 'now'].filter(Boolean).join(' ')}"${sessions.length ? ` title="${says(times[i], sessions)}"` : ''}></i>`).join('');
+  const missed = countOf(days, 'missed');
   return `<section class="panel" id="month">
-    <div class="line"><span>Sessions in ${month}</span><small>${count(week, 'done')} this week</small></div>
-    <div class="dots" role="img" aria-label="${count(days, 'done')} sessions done${missed ? ` and ${missed} missed` : ''} in ${month}">${dots}</div>
-    <div class="ends"><span>1 ${month.slice(0, 3)}</span><span>${length} ${month.slice(0, 3)}</span></div></section>`;
+    <div class="line"><span>Sessions in ${month}</span><small>${countOf(week, 'done')} this week</small></div>
+    <div class="dots" role="img" aria-label="${countOf(days, 'done')} sessions done${missed ? ` and ${missed} missed` : ''} in ${month}">${dots}</div>
+    <div class="ends"><span>1 ${month.slice(0, 3)}</span><span>${times.length} ${month.slice(0, 3)}</span></div></section>`;
 }
-// A session that ends while Home is open fills its part of the circle.
-setInterval(() => { if (course && $('month')) $('month').outerHTML = monthHtml(); }, 60_000);
+
+// Attendance, which only the mentor marks: today's card on Home, and the month on the mentee's page.
+let pickedDay; // the day open in the month, as its midnight; today when not set
+const TICK = svg('<path d="m5 12 5 5L20 7" />');
+const CROSS = svg('<path d="M6 6l12 12M18 6 6 18" />');
+
+function attendRows(time, sessions) {
+  const today = new Date().setHours(0, 0, 0, 0);
+  return sessions.map((s) => {
+    const name = s.key ?? 'Session';
+    const clock = new Date(time + s.at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+    const waiting = !s.marked && time === today && !s.unplanned && time + s.at > Date.now();
+    const note = waiting ? `Starts ${clock}` : [s.unplanned ? 'Not on the calendar' : clock, !s.marked && (s.state ? 'Filled automatically' : 'Not marked yet')].filter(Boolean).join(' · ');
+    const button = (state, text, icon) => `<button type="button" data-mark="${dateKey(time)}/${name}" data-state="${state}" aria-pressed="${Boolean(s.marked) && s.state === state}"${waiting ? ' disabled' : ''}>${icon}${text}</button>`;
+    return `<div class="attend"><span><b>${name}</b><small>${note}</small></span><div role="group" aria-label="${name}, ${shortDate(time)}">${button('done', 'Present', TICK)}${button('missed', 'Missed', CROSS)}</div></div>`;
+  }).join('');
+}
+// The day's sessions, and the courses that had none, so that a session held off the calendar can be marked too.
+const withAll = (sessions, names) => [...sessions, ...names.filter((key) => !sessions.some((s) => s.key === key)).map((key) => ({ key, at: 0, state: '', unplanned: true }))];
+
+function todayAttendHtml() {
+  const { names, on, parts } = dayReader();
+  const today = new Date().setHours(0, 0, 0, 0);
+  const planned = on(today);
+  const sessions = course.calls ? planned : withAll(planned, names);
+  if (!sessions.length) return '<div id="attend-today"></div>';
+  const marked = sessions.filter((s) => s.marked).length;
+  const name = menteeFor(course.id).name?.split(' ')[0] || 'Your mentee';
+  return `<section class="panel" id="attend-today"><div class="line"><span>Today's attendance</span><small>${esc(name)}</small></div>
+    <div class="attend dots"><i class="${partClass(parts(planned))}"></i><span><b>${marked === sessions.length ? 'All marked' : `${marked} of ${sessions.length} marked`}</b><small>${esc(name)}'s circle for today</small></span></div>${attendRows(today, sessions)}</section>`;
+}
+
+function monthAttendHtml() {
+  const { names, on, parts, says } = dayReader();
+  const today = new Date().setHours(0, 0, 0, 0);
+  const now = new Date(today);
+  const earliest = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+  const picked = pickedDay >= earliest && pickedDay <= today ? pickedDay : today;
+  const shown = new Date(picked);
+  const isNow = shown.getMonth() === now.getMonth();
+  const times = monthDays(shown.getFullYear(), shown.getMonth());
+  const days = times.map(on);
+  const turn = (to, label, path, off) => `<button type="button" class="turn" data-day="${to}" aria-label="${label}"${off ? ' disabled' : ''}>${svg(path)}</button>`;
+  const dots = times.map((time, i) => `<button type="button" data-day="${time}" aria-pressed="${time === picked}" aria-label="${says(time, days[i])}" title="${says(time, days[i])}"${time > today ? ' disabled' : ''}><i class="${[partClass(parts(days[i])), time > today && 'ahead', time === today && 'now'].filter(Boolean).join(' ')}"></i></button>`).join('');
+  return `<div id="attend-month"><section class="panel"><div class="line"><span class="months">${turn(new Date(now.getFullYear(), now.getMonth(), 0).getTime(), 'Previous month', '<path d="m15 18-6-6 6-6" />', !isNow)}${shown.toLocaleDateString('en-GB', { month: 'long' })}${turn(today, 'This month', '<path d="m9 18 6-6-6-6" />', isNow)}</span><small>${countOf(days, 'done')} present · ${countOf(days, 'missed')} missed</small></div>
+    <div class="dots days">${dots}</div>
+    <p class="legend"><span><i class="yes"></i>Present</span><span><i class="no"></i>Missed</span>${names.length > 1 ? '<span>Ring: first session, centre: second</span>' : ''}</p></section>
+    <section class="panel"><div class="line"><span>${shown.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')}</span><small>Tap any day to change it</small></div>${attendRows(picked, withAll(on(picked), names))}</section></div>`;
+}
+
+// Draws the circles again where they stand, keeping the focus on the button that was used.
+function refreshDays() {
+  if (!course) return;
+  for (const [id, html] of [['month', monthHtml], ['attend-today', todayAttendHtml], ['attend-month', monthAttendHtml]]) {
+    const old = $(id);
+    if (!old) continue;
+    const { mark, state, day } = old.contains(document.activeElement) ? document.activeElement.dataset : {};
+    old.outerHTML = html();
+    const same = mark ? `[data-mark="${mark}"][data-state="${state}"]` : day && `.days [data-day="${day}"]`;
+    if (same) $(id)?.querySelector(same)?.focus({ preventScroll: true });
+  }
+}
+// A session that starts or ends while the page is open changes its circle.
+setInterval(refreshDays, 60_000);
+
+let marking = Promise.resolve(); // one at a time, so that quick taps are saved in order
+function markDay({ dataset, ariaPressed }) {
+  const { mark, state } = dataset;
+  const folder = course.id;
+  const put = (value) => {
+    const marks = store.get(`marks:${folder}`, {});
+    if (value) marks[mark] = value; else delete marks[mark];
+    store.set(`marks:${folder}`, marks);
+    refreshDays();
+  };
+  const before = store.get(`marks:${folder}`, {})[mark];
+  // A second tap on the same button takes the mark away.
+  const next = ariaPressed === 'true' ? '' : state;
+  put(next);
+  marking = marking.then(() => call('/api/work', { action: 'attend', course: folder, day: mark, state: next })).then(
+    () => toast(next ? `Marked ${DAY_SAYS[next]}.` : 'Mark removed.'),
+    () => { put(before); toast('Not saved. Check your connection and try again.'); });
+}
 
 const row = (badge, title, note, attrs, urgent = false) => `<li><a class="item" ${attrs}><em>${esc(badge)}</em><span><b>${esc(title)}</b><small${urgent ? ' class="urgent"' : ''}>${esc(note)}</small></span>${OUT}</a></li>`;
 
@@ -666,7 +762,7 @@ function reviewHtml() {
   if (teamLoading) return `${tilesHtml()}${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
-  return `${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
+  return `${todayAttendHtml()}${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
     ${tilesHtml()}
@@ -716,6 +812,7 @@ function menteeHtml() {
     return `<li class="session"><em aria-hidden="true">${pad(day.n)}</em><div><h3>${esc(dayTitle(day))}</h3><div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}</div></div>${state(held.has(`${track.id}/${day.key}`))}</li>`;
   }).join('')}</ol>`).join('');
   return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
+    <h2 class="label" id="part-attendance">Attendance</h2>${monthAttendHtml()}
     ${assignments ? `<h2 class="label" id="part-assignments">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
 }
 
@@ -1378,10 +1475,12 @@ document.addEventListener('click', (event) => {
     event.preventDefault();
     return openViewer(file);
   }
-  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify], [data-up]');
+  const hit = event.target.closest('[data-jump], [data-retry], [data-skip], [data-sample], [data-open], [data-pick], [data-locked], [data-filter], [data-review], [data-view], [data-name], [data-ask], [data-change], [data-decide], [data-look], [data-signout], [data-notify], [data-up], [data-mark], [data-day]');
   if (!hit) return;
   event.preventDefault();
-  if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
+  if (hit.dataset.mark) markDay(hit);
+  else if (hit.dataset.day) { pickedDay = Number(hit.dataset.day); refreshDays(); }
+  else if (hit.dataset.review) openReview(hit.dataset.review, hit.dataset.mentee);
   else if ('up' in hit.dataset) scrollTo({ top: 0, behavior: 'smooth' });
   else if (hit.dataset.look) setLook(hit);
   else if (hit.dataset.name) openName(hit.dataset.name);

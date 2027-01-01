@@ -98,3 +98,20 @@ test('a late mentee proposes a new date and only the mentor moves the deadline',
   assert.equal(moved.slice(11), due.slice(11, 19) + '.000Z');
   assert.equal((await send(a, ask))[1].error, 'not_due');
 });
+
+test('only the mentor marks attendance, never ahead of time, and the mentee sees it', async () => {
+  process.env.MENTEES = 'a@x.com:course-aaaaaaaa';
+  const [a, mentor] = [await signIn('a@x.com'), await signIn('mentor@x.com')];
+  const old = { action: 'attend', course: 'course-aaaaaaaa', day: '2026-01-02/UI', state: 'missed' };
+  const seen = async () => (await (await work.GET(request(null, a), deps)).json()).attendance;
+  assert.equal((await post(a, old))[0], 403);
+  const ahead = `${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}/UI`;
+  for (const bad of [{ day: ahead }, { day: '2026-99-99/UI' }, { day: '2026-01-02/XX' }, { day: undefined }, { state: 'late' }, { course: 'course-zzzzzzzz' }]) assert.equal((await post(mentor, { ...old, ...bad }))[0], 400);
+  assert.deepEqual(await seen(), {});
+  await post(mentor, old);
+  assert.equal((await post(mentor, { ...old, state: 'done' }))[0], 200);
+  assert.deepEqual(await seen(), { '2026-01-02/UI': 'done' });
+  assert.deepEqual((await (await work.GET(request(null, mentor), deps)).json()).mentees[0].attendance, { '2026-01-02/UI': 'done' });
+  await post(mentor, { ...old, state: '' });
+  assert.deepEqual(await seen(), {});
+});

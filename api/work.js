@@ -31,6 +31,9 @@ async function progressOf(course, email) {
 // What the mentor called each session, keyed by "track/day".
 const namesOf = async (course) => Object.fromEntries((await query('SELECT item, name FROM session_names WHERE course = $1', [course])).map((r) => [r.item, r.name]));
 
+// The sessions the mentor has marked, keyed by "2027-01-31/UI".
+const attendanceOf = async (course) => Object.fromEntries((await query('SELECT day, state FROM attendance WHERE course = $1', [course])).map((r) => [r.day, r.state]));
+
 // New deadlines a mentee has asked for, keyed by assignment. `moved` is the last one the mentor agreed to.
 const extensionsOf = async (course) => Object.fromEntries((await query('SELECT assignment, asked, was, moved, reason, status FROM extensions WHERE course = $1', [course])).map(({ assignment, ...rest }) => [assignment, rest]));
 
@@ -50,7 +53,7 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
   if (!user) return json(401, { error: 'signed_out' });
   try {
     if (user.role === 'mentee') {
-      return json(200, { submissions: await latest(user.course), progress: await progressOf(user.course, user.email), names: await namesOf(user.course), extensions: await extensionsOf(user.course) });
+      return json(200, { submissions: await latest(user.course), progress: await progressOf(user.course, user.email), names: await namesOf(user.course), attendance: await attendanceOf(user.course), extensions: await extensionsOf(user.course) });
     }
     const all = await Promise.all(mentees().map(async (m) => {
       const [submissions, progress, tasks] = await Promise.all([latest(m.course), progressOf(m.course, m.email), assignments(m.course).catch(() => [])]);
@@ -58,7 +61,7 @@ export async function GET(request, { assignments = assignmentsOf } = {}) {
       const [person] = await query('SELECT seen_at FROM people WHERE email = $1', [m.email]);
       const extensions = await extensionsOf(m.course);
       const list = tasks.map((t) => ({ id: t.id, name: t.name, number: t.number, due: dueNow(t, extensions[t.id]) }));
-      return { ...m, progress, extensions, names: await namesOf(m.course), tasks: list, seen: person?.seen_at ?? null, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
+      return { ...m, progress, extensions, names: await namesOf(m.course), attendance: await attendanceOf(m.course), tasks: list, seen: person?.seen_at ?? null, submissions: submissions.map((s) => ({ ...s, ...names[s.assignment] })) };
     }));
     return json(200, { mentees: all });
   } catch (error) {
@@ -72,7 +75,7 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
   if (!user) return json(401, { error: 'signed_out' });
   if (!sameOrigin(request)) return json(403, { error: 'forbidden' });
   const body = await request.json().catch(() => ({}));
-  const mentorOnly = ['feedback', 'name', 'decide'].includes(body.action);
+  const mentorOnly = ['feedback', 'name', 'decide', 'attend'].includes(body.action);
   if (mentorOnly !== (user.role === 'mentor')) return json(403, { error: 'forbidden' });
 
   try {
@@ -109,6 +112,16 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
       if (name) await query('INSERT INTO session_names (course, item, name) VALUES ($1, $2, $3) ON CONFLICT (course, item) DO UPDATE SET name = $3', [body.course, body.item, name]);
       else await query('DELETE FROM session_names WHERE course = $1 AND item = $2', [body.course, body.item]);
       return json(200, { name });
+    }
+
+    if (body.action === 'attend') {
+      const [, day] = /^(\d{4}-\d\d-\d\d)\/(UI|UX|Session)$/.exec(body.day) ?? [];
+      // The last day a session can be marked is today, in India.
+      if (!mentees().some((m) => m.course === body.course) || !day || !(Date.parse(day) <= Date.parse(istDay(Date.now()))) || !['done', 'missed', ''].includes(body.state)) return json(400, { error: 'bad_request' });
+      // No state takes the mark away, and the circle fills by itself again.
+      if (body.state) await query('INSERT INTO attendance (course, day, state) VALUES ($1, $2, $3) ON CONFLICT (course, day) DO UPDATE SET state = $3, at = now()', [body.course, body.day, body.state]);
+      else await query('DELETE FROM attendance WHERE course = $1 AND day = $2', [body.course, body.day]);
+      return json(200, { state: body.state });
     }
 
     if (body.action === 'propose') {

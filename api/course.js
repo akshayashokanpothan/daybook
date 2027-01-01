@@ -20,8 +20,8 @@ export async function GET(request) {
         console.error('calendar', error.message);
         return [];
       }),
-      // Far enough back for the whole month, and the week the month began in.
-      drive.listEvents(calendar, Date.now() - 38 * 86_400_000, Date.now()).catch(() => null),
+      // Far enough back for this month and the one before, which the mentor can still mark.
+      drive.listEvents(calendar, Date.now() - 63 * 86_400_000, Date.now()).catch(() => null),
     ]);
     course.upcoming = upcomingSessions(events, root.name);
     // Left out when the calendar cannot be read, so that no session looks missed.
