@@ -1143,13 +1143,17 @@ function watchHtml(track, day, label, size = '') {
 }
 
 // After a session its slides, notes and recording arrive one at a time. Once one of them is in, the others
-// show as processing, for the day of the session and two more. A bonus deck is extra, so it is never waited for.
+// show as processing, for the day of the session and two more, until that course's next session is held.
+// A bonus deck is extra, so it is never waited for.
 const EXPECTED = ['slides', 'notes', 'recording'];
 function processing(track, day) {
   const now = Date.now();
   const today = new Date(now).setHours(0, 0, 0, 0);
   const time = parseDate(day.date ?? '');
   if (time === null || time > today || today - time > 2 * 86_400_000) return [];
+  // An older session that is still missing a file is not getting one.
+  const newer = track.days.some((d) => { const at = parseDate(d.date ?? ''); return d.files.length && at > time && at <= today; });
+  if (newer) return [];
   // Files put there before the call is over do not start the wait.
   const running = time === today && (course.upcoming ?? []).some((s) => courseKey(s.course) === courseKey(track.name)
     && Date.parse(s.end) > now && new Date(s.start).setHours(0, 0, 0, 0) === today);
