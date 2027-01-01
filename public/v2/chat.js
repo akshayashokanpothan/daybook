@@ -1,6 +1,7 @@
 // The chat screens. New messages are fetched every few seconds while a chat is open.
 import { call } from './account.js';
 import { notifyHtml } from './push.js';
+import { AI, BUDDY, showBuddy } from './buddy.js';
 import { playSound, unlockSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -109,6 +110,7 @@ export function showUnread(count) {
 }
 
 // Each chat's newest line and unread count, for the mentor's Home.
+let hasBuddy = false; // once its key is set on the server
 let known = [];
 export const lastChat = (course) => known.find((c) => c.course === course);
 function keepChats(chats) {
@@ -121,7 +123,10 @@ export async function checkUnread(force = false) {
   if (!force && Date.now() - checkedAt < 60_000) return;
   checkedAt = Date.now();
   try {
-    const { unread, chats } = await call('/api/chat');
+    const { unread, chats, buddy } = await call('/api/chat');
+    hasBuddy = buddy;
+    // The chat may have been drawn before this was known.
+    if (buddy && open?.course) document.querySelector('.chatbar .round')?.setAttribute('href', '#chat');
     showUnread(unread);
     keepChats(chats);
   } catch { /* shows next time */ }
@@ -295,7 +300,7 @@ async function showThread(main, me, course, toast) {
   $('tabs').hidden = false;
   $('tabs').classList.add('wide-only');
   $('tabs').querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
-  main.innerHTML = `<header class="chatbar"><a class="round" href="${mentor ? '#chat' : '#'}">${BACK}<span class="sr">Back</span></a><span id="chat-face">${face(other)}</span>
+  main.innerHTML = `<header class="chatbar"><a class="round" href="${mentor || hasBuddy ? '#chat' : '#'}">${BACK}<span class="sr">Back</span></a><span id="chat-face">${face(other)}</span>
       <div><h1>${esc(other?.name || 'Chat')}</h1><p>${mentor ? 'Mentee' : 'Mentor'}</p></div>
       <div class="call chat-call" id="chat-call" hidden><i aria-hidden="true"></i><span></span><a target="_blank" rel="noopener">Join<span class="sr"> (opens in a new tab)</span></a></div></header>
     ${notifyHtml()}<ol class="thread" id="thread" aria-live="polite"></ol>
@@ -531,15 +536,18 @@ async function showList(main, me) {
   if (!open?.list) main.innerHTML = '<p class="note">Loading chats.</p>';
   const list = (open = { list: true });
   try {
-    const { chats, unread } = await call('/api/chat');
+    const { chats, unread, buddy } = await call('/api/chat');
     if (open !== list) return;
+    hasBuddy = buddy;
+    // Until Buddy is there a mentee has only the one chat.
+    if (!buddy && me.role === 'mentee') return location.replace(`#chat/${me.course}`);
     showUnread(unread);
     keepChats(chats);
     $('subtitle').textContent = unread ? `${unread} unread` : 'All read';
     main.innerHTML = `${notifyHtml()}<ul class="list chats">${chats.map((c) => {
-      const mentee = me.mentees.find((m) => m.course === c.course);
+      const mentee = me.role === 'mentee' ? { name: 'Akshay' } : me.mentees.find((m) => m.course === c.course);
       return `<li><a class="item" href="#chat/${esc(c.course)}">${face(mentee)}<span><b>${esc(mentee?.name || 'Mentee')}</b><small>${esc(c.last || 'No messages yet')}</small></span>${c.unread ? `<em class="unread">${c.unread}<span class="sr"> unread</span></em>` : ''}</a></li>`;
-    }).join('')}</ul><p class="note">Each mentee has a private chat with you. They cannot see each other.</p>`;
+    }).join('')}${buddy ? `<li><a class="item" href="#chat/buddy">${BUDDY}<span><b>Daybook Buddy${AI}</b><small>Ask me any design doubt</small></span></a></li>` : ''}</ul><p class="note">${me.role === 'mentee' ? 'Buddy answers design doubts at any time. For feedback on your own work, ask Akshay.' : 'Each mentee has a private chat with you. They cannot see each other.'}</p>`;
   } catch {
     if (open !== list) return;
     main.innerHTML = '<p class="note">Chats are slow to load. Still trying.</p>';
@@ -577,10 +585,19 @@ async function pastedImage(blob, number) {
   throw new Error('too_big');
 }
 
-// #chat is the mentee's chat or the mentor's list; #chat/<course> is one of the mentor's chats.
-export function showChat({ main, me, course, setHead, toast }) {
+// #chat is the list; #chat/<course> is the chat of one mentee with the mentor, and #chat/buddy is the AI's.
+export function showChat({ main, me, course, setHead, toast, sessions }) {
   leaveChat();
-  const own = me.role === 'mentee' ? me.course : me.mentees.find((m) => m.course === course)?.course;
+  if (course === 'buddy') {
+    const chat = (open = { buddy: true });
+    document.body.classList.add('chatting');
+    $('tabs').hidden = false;
+    $('tabs').classList.add('wide-only');
+    $('tabs').querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
+    return showBuddy({ main, back: '#chat', current: () => open === chat, sessions, toast });
+  }
+  // An older link to a mentee's chat can name a course that is not theirs; it opens their list.
+  const own = me.role === 'mentee' ? (course === me.course ? me.course : undefined) : me.mentees.find((m) => m.course === course)?.course;
   if (own) return showThread(main, me, own, toast);
   setHead('Chats');
   $('tabs').hidden = false;
@@ -613,7 +630,7 @@ export function tellReplies(me, then) {
     event.stopPropagation();
     box.close();
     // Straight into the conversation when there is only one.
-    if (!('toChat' in button.dataset)) { if (!open) then?.(); } else if (!open || open.list) location.hash = me.role === 'mentor' && me.mentees.length === 1 ? `#chat/${me.mentees[0].course}` : '#chat';
+    if (!('toChat' in button.dataset)) { if (!open) then?.(); } else if (!open || open.list) location.hash = me.role === 'mentee' ? `#chat/${me.course}` : me.mentees.length === 1 ? `#chat/${me.mentees[0].course}` : '#chat';
   });
   box.showModal();
 }

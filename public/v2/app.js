@@ -728,7 +728,7 @@ function menteeTilesHtml() {
   return `<h2 class="label" id="part-quick">Quick access</h2><div class="tiles two">
     ${tile('a', 'href="#todo"', 'amber', TILE_ICONS.list, 'To do list', items.length ? `${items.filter((item) => done.has(item.key)).length} of ${items.length} done` : 'Nothing to do yet')}
     ${tile('a', 'href="#assignments"', 'red', TILE_ICONS.clip, 'Submit work', !task ? 'All submitted' : `${pad(task.number)} ${!due ? 'is open' : statusOf(task) === 'late' ? 'is overdue' : `due ${new Date(due).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')}`}`)}
-    ${me ? tile('a', `href="#chat" data-chat-tile="${esc(course.id)}"`, 'green', TILE_ICONS.chat, 'Message Akshay', chatNote(lastChat(course.id))) : ''}
+    ${me ? tile('a', `href="${link('chat', course.id)}" data-chat-tile="${esc(course.id)}"`, 'green', TILE_ICONS.chat, 'Message Akshay', chatNote(lastChat(course.id))) : ''}
     ${noted ? tile('a', openAttrs(sortFiles(noted.day).notes), 'blue', TILE_ICONS.note, 'Latest notes', `${short(describe(noted.track).title)} · ${shortDate(noted.time)}`)
       : tile('a', 'href="#sessions"', 'blue', TILE_ICONS.note, 'Notes', 'None yet')}
   </div>`;
@@ -745,10 +745,32 @@ document.addEventListener('chats', () => {
 // A shortcut to one part of a page: which part to go to once that page is drawn.
 let part = '';
 function goToPart() {
+  // A session Buddy pointed to.
+  const day = part.startsWith('day-') && document.getElementById(part);
+  if (day) {
+    part = '';
+    day.scrollIntoView({ block: 'center' });
+    day.classList.add('found');
+    return;
+  }
   const heading = part && document.getElementById(`part-${part}`);
   if (heading) heading.scrollIntoView();
   if (heading && part === 'quick') heading.nextElementSibling.classList.add('found');
   part = '';
+}
+main.addEventListener('click', (event) => {
+  const from = event.target.closest('[data-session]');
+  if (from) { part = `day-${from.dataset.session}`; filter = 'all'; }
+});
+// What Buddy knows of the course: each session's name and the names of its files.
+function sessionNames(id) {
+  const known = course?.id === id ? course : store.get(savedKey(id), null);
+  const names = store.get(`names:${id}`, {});
+  return (known?.tracks ?? []).flatMap((track) => track.days.filter((day) => day.files.length).map((day) => {
+    const key = `${track.id}/${day.key}`;
+    const title = names[key] || day.title;
+    return { key, label: `${short(describe(track).title)} Day ${day.n}${title ? `: ${title}` : ''}`, about: day.files.map((f) => f.name).join(', ') };
+  })).slice(-80);
 }
 main.addEventListener('click', (event) => {
   const tile = event.target.closest('.tile');
@@ -1300,7 +1322,7 @@ async function route({ force = false } = {}) {
       $('find').hidden = true;
       $('profile').hidden = false;
       $('foot').textContent = '';
-      return showChat({ main, me, course: trackId, setHead, toast });
+      return showChat({ main, me, course: trackId, setHead, toast, sessions: () => sessionNames(mentor() ? menteeFor(course?.id).course : me.course) });
     }
     leaveChat();
     checkUnread();

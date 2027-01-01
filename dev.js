@@ -1,5 +1,6 @@
 // Local server: static files from public/ plus the API function. `npm run dev`
 import * as chat from './api/chat.js';
+import * as buddy from './api/buddy.js';
 import * as auth from './api/auth.js';
 import * as work from './api/work.js';
 import * as push from './api/push.js';
@@ -25,7 +26,7 @@ createServer(async (req, res) => {
     res.writeHead(reply.status, Object.fromEntries(reply.headers));
     return res.end(await reply.text());
   }
-  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat, '/api/push': push, '/api/upload': upload, '/api/session': sessions, '/api/remind': remind }[pathname];
+  const account = { '/api/auth': auth, '/api/work': work, '/api/chat': chat, '/api/buddy': buddy, '/api/push': push, '/api/upload': upload, '/api/session': sessions, '/api/remind': remind }[pathname];
   if (account?.[req.method]) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);

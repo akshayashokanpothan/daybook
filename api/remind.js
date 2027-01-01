@@ -2,7 +2,7 @@
 // (scripts/chat-files.gs) calls this every 5 minutes, because nothing here runs on a timer.
 import { timingSafeEqual } from 'node:crypto';
 import { announce } from '../lib/announce.js';
-import { json } from '../lib/auth.js';
+import { json, mentees } from '../lib/auth.js';
 import { query } from '../lib/db.js';
 import { send } from '../lib/mail.js';
 import { APP, mentorEmail, person, previewOf } from './chat.js';
@@ -37,7 +37,7 @@ export async function POST(request, { mail = send, course, push } = {}) {
         to: fromMentor ? mentee : mentorEmail(),
         subject: `Unread message from ${from}`,
         lines: [`${from} wrote to you in Daybook and it is still unread:`, ...said],
-        link: `${APP}#chat`,
+        link: `${APP}#chat/${mentees().find((m) => m.email === mentee)?.course ?? ''}`,
         card: { tag: 'Message', heading: said.length > 1 ? 'You have unread messages' : 'You have an unread message', line: `${from} wrote to you in Daybook.`, rows: said.map((text) => [text]), button: 'Open chat' },
       });
       // Try again on the next call if the email did not go.
