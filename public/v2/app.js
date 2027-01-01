@@ -4,6 +4,7 @@ import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, showChat, lastChat, tellReplies } from './chat.js';
+import { tellBuddy } from './buddy.js';
 import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
@@ -1217,7 +1218,7 @@ function tellDark() {
 
 // Said once on each device: Home has shortcuts now. It comes after the other guides.
 function tellHome() {
-  try { if (localStorage.getItem('homeTold')) return; } catch { return; }
+  try { if (localStorage.getItem('homeTold')) return tellBuddy(); } catch { return; }
   const shown = (mentor() ? [['blue', TILE_ICONS.note], ['green', TILE_ICONS.chat], ['red', TILE_ICONS.clip], ['grey', TILE_ICONS.play]] : [['amber', TILE_ICONS.list], ['red', TILE_ICONS.clip], ['green', TILE_ICONS.chat], ['blue', TILE_ICONS.note]])
     .map(([colour, icon]) => tile('span', '', colour, icon, '', '')).join('');
   document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup home-new" aria-labelledby="home-head">

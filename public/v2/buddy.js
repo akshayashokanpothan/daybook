@@ -25,10 +25,11 @@ const messageHtml = (m, before) => `${before && dayName(before.at) === dayName(m
 
 // `chat` is the page's own record of what is open; `current` says if it still is.
 export async function showBuddy({ main, back, current, sessions, toast }) {
+  told(); // whoever finds it alone needs no guide
   document.title = 'Daybook Buddy | Daybook';
   main.innerHTML = `<header class="chatbar"><a class="round" href="${back}">${icon('<path d="M15 18L9 12L15 6"/>')}<span class="sr">Back</span></a>${BUDDY}<div><h1>Daybook Buddy${AI}</h1><p>Design doubts, any time</p></div></header>
     <ol class="thread" id="thread" aria-live="polite"><li class="day">Loading messages</li></ol>
-    <form class="composer buddy-box" id="composer" novalidate><p class="fine" id="left">Buddy is an AI and can be wrong. For feedback on your work, ask Akshay.</p>
+    <form class="composer buddy-box" id="composer" novalidate><p class="fine" id="left">Buddy is AI. It can be wrong.</p>
       <div class="write"><textarea id="message" rows="1" maxlength="2000" placeholder="Ask a design doubt" aria-label="Ask a design doubt"></textarea><button class="send">${icon('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4Z"/>')}<span class="sr">Send</span></button></div></form>`;
   const box = $('message');
   const button = main.querySelector('.send');
@@ -93,4 +94,31 @@ export async function showBuddy({ main, back, current, sessions, toast }) {
     }
   };
   await load();
+}
+
+const TOLD = 'buddyTold';
+const told = () => { try { localStorage.setItem(TOLD, '1'); } catch { /* private mode */ } };
+
+// Said once on each device, after the earlier guides, and only when Buddy can answer.
+export async function tellBuddy() {
+  try { if (localStorage.getItem(TOLD)) return; } catch { return; }
+  if (location.hash === '#chat/buddy') return told();
+  const { buddy } = await call('/api/chat').catch(() => ({}));
+  // Anything else on screen goes first; this waits for the next visit.
+  if (!buddy || document.querySelector('dialog[open]') || location.hash === '#chat/buddy') return;
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup buddy-new" aria-labelledby="buddy-head">
+    <div class="demo demo-buddy" aria-hidden="true"><p>When do I use auto layout?</p><div>${BUDDY}<p><i></i><i></i><i></i><span>When things sit in a row or a stack.</span></p></div></div>
+    <h2 id="buddy-head">Daybook now has a Buddy</h2>
+    <p class="note">Ask your design doubts with your Buddy, any time. You will find it in your chats.</p>
+    <button type="button" class="btn primary wide" data-to-buddy>Ask Buddy</button><button type="button" class="btn wide">Got it</button></dialog>`);
+  const box = document.querySelector('.buddy-new');
+  box.addEventListener('close', () => { told(); box.remove(); });
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    event.stopPropagation();
+    box.close();
+    if ('toBuddy' in button.dataset) location.hash = '#chat/buddy';
+  });
+  box.showModal();
 }
