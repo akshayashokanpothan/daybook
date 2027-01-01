@@ -1311,8 +1311,9 @@ const pageFor = (first, second) => {
   return PAGES[first] ? first : second ? 'sessions' : '';
 };
 
-async function route({ force = false } = {}) {
-  $('new-session').hidden = true;
+// `quiet` only looks for changes, and leaves the page alone if there are none.
+async function route({ force = false, quiet = false } = {}) {
+  if (!quiet) $('new-session').hidden = true;
   if (clientId && !me) return (hideSplash(), renderSignIn());
   let [folder, trackId] = readHash();
   if (me) {
@@ -1362,7 +1363,7 @@ async function route({ force = false } = {}) {
   const draw = (...args) => {
     try { paint(...args); } catch (error) { console.error(error); fault = String(error?.message ?? error); throw error; }
   };
-  if (course) {
+  if (course && !quiet) {
     try {
       draw(page, trackId);
       hideSplash();
@@ -1380,7 +1381,7 @@ async function route({ force = false } = {}) {
     $('profile').hidden = true;
     showSplash();
   }
-  if (!force && Date.now() - fetchedAt < 60_000) return;
+  if (!force && Date.now() - fetchedAt < 20_000) return;
 
   // Show the saved copy first, then redraw only if Drive has changed.
   fetchedAt = Date.now();
@@ -1412,6 +1413,15 @@ async function route({ force = false } = {}) {
     }
   }
 }
+
+// Coming back to an open Daybook, say from Drive, brings in files added meanwhile. Not in the middle of something.
+function lookAgain() {
+  if (!course || document.visibilityState !== 'visible' || ['chat', 'profile', 'setup'].includes(readHash()[0])) return;
+  if (document.querySelector('dialog[open]') || [...main.querySelectorAll('textarea, input:not([type="checkbox"], [type="radio"])')].some((el) => el === document.activeElement || el.value !== el.defaultValue)) return;
+  route({ quiet: true });
+}
+addEventListener('focus', lookAgain);
+document.addEventListener('visibilitychange', lookAgain);
 
 let toastTimer;
 function toast(text) {

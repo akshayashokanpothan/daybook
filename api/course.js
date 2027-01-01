@@ -26,9 +26,10 @@ export async function GET(request) {
     course.upcoming = upcomingSessions(events, root.name);
     // Left out when the calendar cannot be read, so that no session looks missed.
     if (past) course.calls = calledSessions([...past, ...events], root.name);
-    // New uploads show within a minute; the edge cache absorbs repeat visits.
+    // New uploads show within seconds; the edge cache absorbs repeat visits. It never hands out an older copy while
+    // it fetches a new one: the app already shows its saved copy meanwhile, and a file just added must not be missing.
     return Response.json(course, {
-      headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=600' },
+      headers: { 'Cache-Control': 'public, max-age=0, s-maxage=15' },
     });
   } catch (error) {
     console.error('course', error.code ?? '', error.message);
