@@ -8,6 +8,7 @@ import { enablePush, notifyHtml, syncPush } from './push.js';
 import { createPlayer } from './player.js';
 import * as own from './own.js';
 import { startRail } from './rail.js';
+import { courseKey, dayParts, daySessions } from './month.js';
 import { decorate, festive, homeCard, pageLine } from './newyear.js';
 
 const SAMPLE = 'sample';
@@ -489,7 +490,6 @@ const datedDays = () => course.tracks
   .filter(({ time }) => time !== null);
 
 // A call still ahead today means that course's folder for today has not been taught yet.
-const courseKey = (name) => name?.match(/\b(UX|UI)\b/i)?.[1].toUpperCase();
 const stillAhead = (track) => (course.upcoming ?? []).some((s) => courseKey(track.name) && courseKey(s.title) === courseKey(track.name)
   && Date.parse(s.start) > Date.now() && new Date(s.start).toDateString() === new Date().toDateString());
 
@@ -502,27 +502,33 @@ function newestSession() {
 }
 const latestTrack = () => newestSession()?.track ?? course.tracks[0];
 
-// This month as dots: blue for a session day, pale when only one of notes or deck is up.
+// This month as circles, one a day: the ring is the day's first session, the centre its second (month.js).
 function monthHtml() {
   const now = new Date();
   const length = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const held = datedDays().filter(({ day }) => day.files.length);
-  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)).getTime();
-  const week = new Set(held.filter((s) => s.time >= weekStart && s.time < weekStart + 7 * 86_400_000).map((s) => s.time)).size;
-  let total = 0;
-  const dots = Array.from({ length }, (_, i) => {
-    const date = new Date(now.getFullYear(), now.getMonth(), i + 1).getTime();
-    const files = held.filter((s) => s.time === date).flatMap((s) => s.day.files);
-    if (files.length) total += 1;
-    const state = !files.length ? (i + 1 > now.getDate() ? 'ahead' : '') : files.some((f) => f.kind === 'notes') && files.some((f) => f.kind === 'slides') ? 'full' : 'half';
-    return `<i class="${state}${i + 1 === now.getDate() ? ' now' : ''}"></i>`;
-  }).join('');
+  const held = datedDays().filter(({ day }) => day.files.length).map(({ track, time }) => ({ course: track.name, time }));
+  const { calls } = course;
+  const oneCourse = new Set([...course.tracks.map((t) => t.name), ...(calls ?? []).map((c) => c.course)].map(courseKey)).size < 2;
+  const on = (y, m, d) => daySessions({ calls, held, date: new Date(y, m, d).getTime(), now: now.getTime() });
+  const count = (days, state) => days.flat().filter((s) => s.state === state).length;
+  const days = Array.from({ length }, (_, i) => on(now.getFullYear(), now.getMonth(), i + 1));
+  const week = Array.from({ length: 7 }, (_, i) => on(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + i));
   const month = now.toLocaleDateString('en-GB', { month: 'long' });
-  return `<section class="panel">
-    <div class="line"><span>Sessions in ${month}</span><small>${week} this week</small></div>
-    <div class="dots" role="img" aria-label="${total} session days in ${month}">${dots}</div>
+  const SAYS = { done: 'done', missed: 'missed', '': 'to come' };
+  const dots = days.map((sessions, i) => {
+    const [ring, centre] = dayParts(sessions, oneCourse);
+    const state = [ring && `ring-${ring}`, centre && `centre-${centre}`, i + 1 > now.getDate() && 'ahead', i + 1 === now.getDate() && 'now'].filter(Boolean).join(' ');
+    const title = sessions.length ? ` title="${i + 1} ${month.slice(0, 3)}: ${sessions.map((s) => `${s.key ?? 'Session'} ${SAYS[s.state]}`).join(', ')}"` : '';
+    return `<i class="${state}"${title}></i>`;
+  }).join('');
+  const missed = count(days, 'missed');
+  return `<section class="panel" id="month">
+    <div class="line"><span>Sessions in ${month}</span><small>${count(week, 'done')} this week</small></div>
+    <div class="dots" role="img" aria-label="${count(days, 'done')} sessions done${missed ? ` and ${missed} missed` : ''} in ${month}">${dots}</div>
     <div class="ends"><span>1 ${month.slice(0, 3)}</span><span>${length} ${month.slice(0, 3)}</span></div></section>`;
 }
+// A session that ends while Home is open fills its part of the circle.
+setInterval(() => { if (course && $('month')) $('month').outerHTML = monthHtml(); }, 60_000);
 
 const row = (badge, title, note, attrs, urgent = false) => `<li><a class="item" ${attrs}><em>${esc(badge)}</em><span><b>${esc(title)}</b><small${urgent ? ' class="urgent"' : ''}>${esc(note)}</small></span>${OUT}</a></li>`;
 

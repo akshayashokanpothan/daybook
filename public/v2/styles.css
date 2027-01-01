@@ -65,9 +65,12 @@ main { flex: 1; padding-bottom: var(--db-space-8); outline: 0; }
 .tag { padding: 3px 9px; border-radius: 10px; background: #FCE9ED; color: #B4233F; font-size: 13px; }
 .tag.blue { background: #E6EEFD; color: var(--cobalt-deep); }
 .dots { display: grid; grid-template-columns: repeat(11, 1fr); gap: 9px; justify-items: center; }
-.dots i { width: 100%; max-width: 20px; aspect-ratio: 1; border-radius: 50%; background: #E1E2E6; }
-.dots .full { background: var(--db-cobalt); }
-.dots .half { background: #A9C1F7; }
+.dots { --none: #D5D7DD; --done: var(--db-cobalt); --missed: #DC2626; }
+.dots i { --ring: var(--none); --centre: var(--none); width: 100%; max-width: 20px; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle closest-side, var(--centre) 58%, var(--ring) 62%); }
+.dots .ring-done { --ring: var(--done); }
+.dots .ring-missed { --ring: var(--missed); }
+.dots .centre-done { --centre: var(--done); }
+.dots .centre-missed { --centre: var(--missed); }
 .dots .ahead { border: 1.5px solid #DDDEE2; background: none; }
 .dots .now { box-shadow: 0 0 0 2px var(--db-surface-muted), 0 0 0 4px var(--db-cobalt); }
 .ruler { display: flex; align-items: flex-end; justify-content: space-between; height: 34px; margin-top: 16px; }
@@ -516,9 +519,10 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 [data-theme="dark"] .step.is-done[aria-pressed="true"] { background: #157038; }
 [data-theme="dark"] .step.is-open[aria-pressed="true"] { background: linear-gradient(160deg, #4F8BFF, #1D4FD7); }
 [data-theme="dark"] :is(.step.is-soon, .step.is-late)[aria-pressed="true"] { background: linear-gradient(160deg, #D93A57, #B81C39); }
-[data-theme="dark"] :is(.dots i, .bars i, .blocks i, .ruler i) { background: #33363F; }
-[data-theme="dark"] :is(.dots .full, .bars .on, .blocks .on) { background: #4F8BFF; }
-[data-theme="dark"] :is(.dots .half, .blocks .held) { background: #35508C; }
+[data-theme="dark"] .dots { --none: #3A3E49; --done: #4F8BFF; --missed: #F04A55; }
+[data-theme="dark"] :is(.bars i, .blocks i, .ruler i) { background: #33363F; }
+[data-theme="dark"] :is(.bars .on, .blocks .on) { background: #4F8BFF; }
+[data-theme="dark"] .blocks .held { background: #35508C; }
 [data-theme="dark"] .dots .ahead { border-color: #3A3E49; background: none; }
 [data-theme="dark"] .ruler i.on { background: #E0667C; }
 [data-theme="dark"] .switch { background: var(--db-surface-muted); }

@@ -1,4 +1,4 @@
-import { upcomingSessions } from '../lib/calendar.js';
+import { calledSessions, upcomingSessions } from '../lib/calendar.js';
 import { buildCourse } from '../lib/course.js';
 import { DriveError, driveClient } from '../lib/drive.js';
 
@@ -13,14 +13,19 @@ export async function GET(request) {
   try {
     const drive = driveClient();
     const root = await drive.getFolder(id);
-    const [course, events] = await Promise.all([
+    const calendar = process.env.GOOGLE_CALENDAR_ID;
+    const [course, events, past] = await Promise.all([
       buildCourse(root, drive.listChildren),
-      drive.listEvents(process.env.GOOGLE_CALENDAR_ID).catch((error) => {
+      drive.listEvents(calendar).catch((error) => {
         console.error('calendar', error.message);
         return [];
       }),
+      // Far enough back for the whole month, and the week the month began in.
+      drive.listEvents(calendar, Date.now() - 38 * 86_400_000, Date.now()).catch(() => null),
     ]);
     course.upcoming = upcomingSessions(events, root.name);
+    // Left out when the calendar cannot be read, so that no session looks missed.
+    if (past) course.calls = calledSessions([...past, ...events], root.name);
     // New uploads show within a minute; the edge cache absorbs repeat visits.
     return Response.json(course, {
       headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=600' },
