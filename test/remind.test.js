@@ -51,19 +51,3 @@ test('if the script stops calling, messages are emailed straight away again', as
   await post('Five');
   assert.equal(sent.length, 2);
 });
-
-test('the New Year email goes once at 11 PM, with a copy to the mentor, and is tried again if it fails', async () => {
-  const got = [];
-  let fail = false;
-  const at = (time) => remind.POST(new Request('https://d.test/api/remind', { method: 'POST', body: JSON.stringify({ secret: 'secret' }) }), { mail: async (m) => { if (m.subject !== 'Happy New Year 2027') return true; if (fail) return false; got.push(m.to); return true; }, course: async () => ({ tracks: [] }), push: async () => {}, now: Date.parse(time) });
-  await at('2026-12-31T22:59:00+05:30');
-  assert.deepEqual(got, []);
-  fail = true;
-  await at('2026-12-31T23:01:00+05:30');
-  fail = false;
-  await at('2026-12-31T23:06:00+05:30');
-  await at('2026-12-31T23:11:00+05:30');
-  assert.deepEqual(got, ['a@x.com', 'mentor@x.com']);
-  assert.equal((await remind.GET(new Request('https://d.test/api/remind'), { mail: async (m) => got.push(m.to), now: Date.parse('2026-12-31T23:20:00+05:30') })).status, 200);
-  assert.equal(got.length, 2);
-});
