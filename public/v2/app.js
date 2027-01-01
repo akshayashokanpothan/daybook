@@ -498,7 +498,7 @@ const datedDays = () => course.tracks
   .filter(({ time }) => time !== null);
 
 // A call still ahead today means that course's folder for today has not been taught yet.
-const stillAhead = (track) => (course.upcoming ?? []).some((s) => courseKey(track.name) && courseKey(s.title) === courseKey(track.name)
+const stillAhead = (track) => (course.upcoming ?? []).some((s) => courseKey(track.name) && courseKey(s.course) === courseKey(track.name)
   && Date.parse(s.start) > Date.now() && new Date(s.start).toDateString() === new Date().toDateString());
 
 // The one session held most recently, across courses. On the same date the first course, the evening one, wins.
@@ -1142,6 +1142,22 @@ function watchHtml(track, day, label, size = '') {
   return video ? `<a class="btn ${size} k-watch" href="${video.url}" target="_blank" rel="noopener">${PLAY_ICON}Watch Tutorial<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '';
 }
 
+// After a session its slides, notes and recording arrive one at a time. Once one of them is in, the others
+// show as processing, for the day of the session and two more. A bonus deck is extra, so it is never waited for.
+const EXPECTED = ['slides', 'notes', 'recording'];
+function processing(track, day) {
+  const now = Date.now();
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const time = parseDate(day.date ?? '');
+  if (time === null || time > today || today - time > 2 * 86_400_000) return [];
+  // Files put there before the call is over do not start the wait.
+  const running = time === today && (course.upcoming ?? []).some((s) => courseKey(s.course) === courseKey(track.name)
+    && Date.parse(s.end) > now && new Date(s.start).setHours(0, 0, 0, 0) === today);
+  const missing = EXPECTED.filter((kind) => !day.files.some((f) => f.kind === kind));
+  return running || missing.length === EXPECTED.length ? [] : missing;
+}
+const processingHtml = (kind, label, size = '') => `<span class="btn ${size} soon processing${kind === 'recording' ? ' file' : ''}"><i aria-hidden="true"></i>${kind[0].toUpperCase()}${kind.slice(1)} processing<span class="sr"> for ${label}</span></span>`;
+
 // Two buttons open the day's notes and deck. With several decks, the one named after a day wins.
 function sortFiles(day) {
   const first = (kind) => {
@@ -1183,11 +1199,13 @@ function latestHtml(selected) {
   return findLatest(selected).map(({ track, day }, i) => {
     const label = dayLabel(day);
     const { notes, slides, others } = sortFiles(day);
+    const waiting = processing(track, day);
+    const main = (file, text, kind) => (!file && waiting.includes(kind) ? processingHtml(kind, label) : action(file, text, label, kind));
     const id = `latest-title-${i}`;
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${action(slides, 'Open slide deck', label, 'slides')}${action(notes, 'Notes', label, 'notes')}${watchHtml(track, day, label)}${others.filter((f) => f.kind === 'assignment').map(fileRow).join('')}</div>
+    <div class="row">${main(slides, 'Open slide deck', 'slides')}${main(notes, 'Notes', 'notes')}${watchHtml(track, day, label)}${waiting.includes('recording') ? processingHtml('recording', label) : ''}${others.filter((f) => f.kind === 'assignment').map(fileRow).join('')}</div>
   </section>`;
   }).join('');
 }
@@ -1204,11 +1222,13 @@ function sessionHtml(track, day, done) {
   const add = edit && !named ? `<button type="button" class="addname" ${edit}>${PEN}Add session name<span class="sr"> for ${label}</span></button>` : '';
   const chip = (file, text, kind, icon) => (file ? `<a class="btn small k-${kind}" ${openAttrs(file)}>${icon}${text}<span class="sr"> for ${label}</span>${NEW_TAB}</a>` : '');
 
+  const waiting = processing(track, day);
+  const soon = (kind) => (waiting.includes(kind) ? processingHtml(kind, label, 'small') : '');
   const newest = newestSession()?.day === day;
   return `<li class="session${newest ? ' newest' : ''}" id="day-${day.key}">
     <em aria-hidden="true">${pad(day.n)}</em>
     <div><h3><span class="sr">${label}: </span>${title}${newest ? ' <span class="newtag">Latest session</span>' : ''}</h3>${detail ? `<p>${detail}</p>` : ''}${add}
-      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON)}${chip(notes, 'Notes', 'notes', NOTES_ICON)}${watchHtml(track, day, label, 'small')}${others.map(fileRow).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
+      <div class="row">${chip(slides, 'Slides', 'slides', SLIDES_ICON) || soon('slides')}${chip(notes, 'Notes', 'notes', NOTES_ICON) || soon('notes')}${watchHtml(track, day, label, 'small')}${soon('recording')}${others.map(fileRow).join('')}${day.files.length ? '' : '<small>Coming soon</small>'}</div></div>
     ${done ? `<label class="done"><input type="checkbox" data-done="${esc(key)}"${done.has(key) ? ' checked' : ''}><span class="sr">${label} completed</span></label>` : ''}
   </li>`;
 }

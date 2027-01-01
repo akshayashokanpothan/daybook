@@ -47,6 +47,10 @@ main { flex: 1; padding-bottom: var(--db-space-8); outline: 0; }
 .btn.file { flex: 1 0 100%; justify-content: space-between; min-height: 44px; padding: 8px 16px; border-radius: 16px; text-align: left; }
 .btn.file svg { flex: none; }
 .btn.soon { border-style: dashed; background: none; color: var(--db-slate); font-weight: 500; cursor: default; }
+.btn.processing i { flex: none; width: 13px; height: 13px; border: 2px solid var(--db-border); border-top-color: var(--db-cobalt); border-radius: 50%; animation: processing 1s linear infinite; }
+.btn.processing.file { justify-content: flex-start; }
+@keyframes processing { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .btn.processing i { animation: none; } }
 .btn.wide { width: 100%; min-height: 50px; margin-top: 14px; }
 .btn[hidden] { display: none; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
