@@ -6,29 +6,32 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.cha
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 
-const FIELDS = ['name', 'address', 'landmark', 'pin'];
+const FIELDS = ['name', 'address', 'landmark', 'pin', 'goal', 'dob'];
+const bornText = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const saved = (course) => read(`profile:${course}`, {});
 const complete = (p) => FIELDS.every((key) => p[key]);
 // +91 98765 43210
 const phoneText = (phone) => phone.replace(/^(\+91)(\d{5})(\d{5})$/, '$1 $2 $3');
 
 function cardHtml(p, { stamp = false } = {}) {
-  const lines = [p.address, [p.landmark && `Near ${p.landmark}`, p.pin].filter(Boolean).join(' · ')].filter(Boolean);
+  const lines = [p.address, [p.landmark && `Near ${p.landmark}`, p.pin].filter(Boolean).join(' · '), p.dob && `Born ${bornText(p.dob)}`, p.goal && `Goal: ${p.goal}`].filter(Boolean);
   return `<div class="id-card">${stamp && p.phone ? '<span class="stamp">VERIFIED</span>' : ''}<small>DAYBOOK MENTEE</small><b>${esc(p.name || 'Your name')}</b>
     ${lines.length ? `<p>${lines.map(esc).join('<br>')}</p>` : '<i></i><i></i>'}${p.phone ? `<p><strong>${esc(phoneText(p.phone))}</strong></p>` : ''}</div>`;
 }
 
-const field = (key, label, value, attrs) => `<label>${label}${key === 'address'
-  ? `<textarea name="${key}" rows="3" required minlength="5" maxlength="300" autocomplete="street-address">${esc(value)}</textarea>`
+const field = (key, label, value, attrs) => `<label>${label}${key === 'address' || key === 'goal'
+  ? `<textarea name="${key}" rows="3" required ${attrs}>${esc(value)}</textarea>`
   : `<input name="${key}" value="${esc(value)}" required ${attrs}>`}</label>`;
 
 function formHtml(p, course) {
   const values = { ...p, ...read(`draft:${course}:profile`, {}) };
   return `${cardHtml(values)}<form data-about="mentee">
     ${field('name', 'Full name', values.name, 'minlength="2" maxlength="80" autocomplete="name"')}
-    ${field('address', 'Full address', values.address)}
+    ${field('address', 'Full address', values.address, 'minlength="5" maxlength="300" autocomplete="street-address"')}
     <div class="pair">${field('landmark', 'Landmark', values.landmark, 'minlength="2" maxlength="120"')}
     ${field('pin', 'Pin code', values.pin, 'inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" autocomplete="postal-code" title="6 digit pin code"')}</div>
+    ${field('dob', 'Date of birth', values.dob, `type="date" min="1930-01-01" max="${new Date().getFullYear() - 10}-12-31" autocomplete="bday"`)}
+    ${field('goal', 'Learning goal: what do you want from this mentorship?', values.goal, 'minlength="3" maxlength="300"')}
     <div class="phone"><span>Phone number</span><p>${p.phone ? `${esc(phoneText(p.phone))}<em>✓ Verified</em>` : 'Not added yet'}</p>
     <small>To change it, <button type="button" data-ask-phone>ask Akshay</button></small></div>
     <button class="btn primary wide" type="submit">Save profile</button></form>`;

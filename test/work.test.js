@@ -122,7 +122,9 @@ test('a mentee fills the profile, and only the mentor sets the phone number', as
   const mentor = await signIn('mentor@x.com');
   const get = async (cookie) => (await work.GET(request(null, cookie), deps)).json();
   assert.equal((await get(a)).profile.phone, '+919000000001');
-  const details = { action: 'profile', name: 'A Person', address: '12 Main Road, Town', landmark: 'Gate 2', pin: '560038' };
+  const details = { action: 'profile', name: 'A Person', address: '12 Main Road, Town', landmark: 'Gate 2', pin: '560038', goal: 'Design better screens', dob: '2000-03-12' };
+  assert.equal((await post(a, { ...details, dob: '2000-02-30' }))[0], 400);
+  assert.equal((await post(a, { ...details, goal: '' }))[0], 400);
   assert.equal((await post(a, { ...details, pin: '12' }))[0], 400);
   assert.equal((await post(a, { ...details, phone: '+919999999999' }))[1].profile.phone, '+919000000001');
   assert.equal((await post(a, { action: 'phone', course: 'course-aaaaaaaa', phone: '9000000002' }))[0], 403);

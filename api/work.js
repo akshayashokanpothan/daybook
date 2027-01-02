@@ -43,10 +43,12 @@ const dueNow = (task, extension) => (extension?.moved && new Date(extension.move
 // The mentor already knows each mentee's number. Until it is changed in the app it comes from
 // MENTEE_PHONES ("email:+91XXXXXXXXXX,..."), which keeps numbers out of the code.
 const knownPhone = (email) => (process.env.MENTEE_PHONES ?? '').split(',').map((entry) => entry.trim().split(':')).find(([who]) => who?.toLowerCase() === email.toLowerCase())?.[1] ?? '';
-const FIELDS = { name: [2, 80], address: [5, 300], landmark: [2, 120], pin: [6, 6] };
+const FIELDS = { name: [2, 80], address: [5, 300], landmark: [2, 120], pin: [6, 6], goal: [3, 300], dob: [10, 10] };
+// A real date, ten years ago or more.
+const born = (day) => /^(19|20)\d\d-\d\d-\d\d$/.test(day) && new Date(`${day}T00:00:00Z`).toJSON()?.startsWith(day) && day >= '1930' && Number(day.slice(0, 4)) <= new Date().getFullYear() - 10;
 async function profileOf(email) {
-  const [row] = await query('SELECT name, address, landmark, pin, phone, at FROM profiles WHERE email = $1', [email]);
-  return { name: row?.name ?? '', address: row?.address ?? '', landmark: row?.landmark ?? '', pin: row?.pin ?? '', phone: row?.phone ?? knownPhone(email), saved: row?.at ?? null };
+  const [row] = await query('SELECT name, address, landmark, pin, goal, dob, phone, at FROM profiles WHERE email = $1', [email]);
+  return { name: row?.name ?? '', address: row?.address ?? '', landmark: row?.landmark ?? '', pin: row?.pin ?? '', goal: row?.goal ?? '', dob: row?.dob ?? '', phone: row?.phone ?? knownPhone(email), saved: row?.at ?? null };
 }
 
 // Days are India days, as the deadlines are.
@@ -125,9 +127,9 @@ export async function POST(request, { assignments = assignmentsOf, mail = send }
 
     if (body.action === 'profile') {
       const values = Object.keys(FIELDS).map((key) => String(body[key] ?? '').trim());
-      const bad = Object.values(FIELDS).some(([min, max], i) => values[i].length < min || values[i].length > max) || !/^[1-9]\d{5}$/.test(values[3]);
+      const bad = Object.values(FIELDS).some(([min, max], i) => values[i].length < min || values[i].length > max) || !/^[1-9]\d{5}$/.test(values[3]) || !born(values[5]);
       if (bad) return json(400, { error: 'bad_request' });
-      await query('INSERT INTO profiles (email, name, address, landmark, pin, at) VALUES ($1, $2, $3, $4, $5, now()) ON CONFLICT (email) DO UPDATE SET name = $2, address = $3, landmark = $4, pin = $5, at = now()', [user.email, ...values]);
+      await query('INSERT INTO profiles (email, name, address, landmark, pin, goal, dob, at) VALUES ($1, $2, $3, $4, $5, $6, $7, now()) ON CONFLICT (email) DO UPDATE SET name = $2, address = $3, landmark = $4, pin = $5, goal = $6, dob = $7, at = now()', [user.email, ...values]);
       return json(200, { profile: await profileOf(user.email) });
     }
 
