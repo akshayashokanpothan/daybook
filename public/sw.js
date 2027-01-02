@@ -1,6 +1,6 @@
 // Keeps the app opening without a connection. Always tries the network first, so updates show at once.
 // Sessions are not cached here: app.js keeps its own copy of the course.
-const CACHE = 'daybook-v65';
+const CACHE = 'daybook-v66';
 const SHELL = ['/', '/app.js', '/assignments.svg', '/avatar.svg', '/courses.js', '/favicon.svg', '/fonts/ibm-plex-mono-latin-500-normal.woff2', '/fonts/ibm-plex-mono-latin-600-normal.woff2', '/fonts/inter.woff2', '/logo.svg', '/sample.js', '/splash.js', '/styles.css', '/tokens.css',
   '/v2/', '/v2/account.js', '/v2/app.js', '/v2/bonus.svg', '/v2/buddy.js', '/v2/buddy.svg', '/v2/chat.js', '/v2/loading.js', '/v2/month.js', '/v2/net.js', '/v2/newyear.js', '/v2/own.js', '/v2/pixel.js', '/v2/player.js', '/v2/profile.js', '/v2/push.js', '/v2/rail.js', '/v2/sound.js', '/v2/states.js', '/v2/styles.css', '/v2/theme.js', '/v2/tokens.css'];
 

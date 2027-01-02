@@ -989,3 +989,10 @@ body:has(.tabs:not([hidden]) [data-page="home"][aria-current]) .ny-card { displa
 @media (prefers-reduced-motion: reduce) { .confetti i { animation: none; } }
 .bday .btn.primary { background: #2563EB; color: #fff; }
 .profile-new svg { display: block; width: 150px; height: auto; margin: 0 auto 8px; }
+/* A file marked important: amber, with a star, in light and dark. */
+.btn.k-star { border-color: #F2B705; background: #FFE9A8; color: #3D2C00; }
+.btn.k-star:hover { border-color: #8A6400; }
+.btn.k-star span { flex: 1; }
+.btn.k-star small { display: block; color: #8A5300; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+[data-theme="dark"] .btn.k-star { border-color: #F2B705; background: #3A2E05; color: #FFE08A; }
+[data-theme="dark"] .btn.k-star small { color: #F2B705; }

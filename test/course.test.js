@@ -161,3 +161,10 @@ test('submit refuses bad links and says when email is not set up', async () => {
   delete process.env.RESEND_API_KEY;
   assert.equal((await send({ folder: 'abcdefghijkl', id: 'a', url: 'https://figma.com/x' })).status, 503);
 });
+
+test('a file marked important in its description or name is flagged', async () => {
+  const { isImportant } = await import('../lib/course.js');
+  assert.ok(isImportant({ name: 'UX Laws.pdf', description: 'Important' }));
+  assert.ok(isImportant({ name: 'Important - UX Laws.pdf' }));
+  assert.ok(!isImportant({ name: 'Unimportant.pdf' }));
+});

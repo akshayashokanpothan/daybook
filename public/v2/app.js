@@ -1134,8 +1134,11 @@ const recordingText = (file, files) => {
 };
 // A bonus deck gets its own gift card, matching the email that announces it.
 const bonusCard = (f) => `<a class="bonus" ${openAttrs(f)}><span><small>Bonus deck</small><b>${esc(f.name.replace(/^bonus( deck)?[\s:_–—-]+/i, '') || f.name)}</b><em>Open</em></span><img src="/v2/bonus.svg" alt="" width="128" height="95">${NEW_TAB}</a>`;
+const STAR_ICON = fileIcon('<path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="currentColor" />');
+const importantRow = (f) => `<a class="btn small file k-star" ${openAttrs(f)}>${STAR_ICON}<span><small>Important</small>${esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
 const fileRow = (f, i, files) => {
   if (f.bonus) return bonusCard(f);
+  if (f.important) return importantRow(f);
   const task = f.kind === 'assignment';
   return `<a class="btn small file ${task ? 'k-assign' : f.kind === 'recording' ? 'k-record' : 'k-rest'}" ${openAttrs(f)}>${task ? ASSIGNMENT_ICON : f.kind === 'recording' ? PLAY_ICON : otherIcon(f)}<span>${f.kind === 'recording' ? recordingText(f, files) : esc(f.name)}</span>${NEW_TAB}${OUT}</a>`;
 };
@@ -1218,7 +1221,7 @@ function latestHtml(selected) {
     return `<section class="card latest" aria-labelledby="${id}">
     <p class="meta"><b>${esc(describe(track).title)}</b> · ${label}</p>
     <h2 id="${id}">${esc(dayTitle(day))}</h2>
-    <div class="row">${main(slides, 'Open slide deck', 'slides')}${main(notes, 'Notes', 'notes')}${watchHtml(track, day, label)}${waiting.includes('recording') ? processingHtml('recording', label) : ''}${others.filter((f) => f.kind === 'assignment').map(fileRow).join('')}</div>
+    <div class="row">${main(slides, 'Open slide deck', 'slides')}${main(notes, 'Notes', 'notes')}${watchHtml(track, day, label)}${waiting.includes('recording') ? processingHtml('recording', label) : ''}${others.filter((f) => f.kind === 'assignment' || f.important).map(fileRow).join('')}</div>
   </section>`;
   }).join('');
 }
