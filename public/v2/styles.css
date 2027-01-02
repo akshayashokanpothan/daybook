@@ -988,3 +988,4 @@ body:has(.tabs:not([hidden]) [data-page="home"][aria-current]) .ny-card { displa
 @keyframes confetti { to { translate: 0 18px; } }
 @media (prefers-reduced-motion: reduce) { .confetti i { animation: none; } }
 .bday .btn.primary { background: #2563EB; color: #fff; }
+.profile-new svg { display: block; width: 150px; height: auto; margin: 0 auto 8px; }

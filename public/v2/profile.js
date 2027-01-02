@@ -68,6 +68,32 @@ export const wishesHtml = (user, team) => team.filter((m) => birthday(m.profile?
   `<section class="bday small">${partyArt(false)}<div><h2>${esc(m.name)}'s birthday today</h2><p>Send a wish. The chat opens with a message ready.</p></div>
     ${wishButton(user.email, m.course, `Happy birthday, ${first(m.name)}! 🎂`, 'Send a wish')}</section>`).join('');
 
+// Said once to a mentee whose page is not filled in yet.
+export function tellProfile(user) {
+  try { if (localStorage.getItem('profileTold')) return; } catch { return; }
+  if (complete(saved(user.course))) return;
+  // One at a time: after whatever is already being said.
+  const open = document.querySelector('dialog[open]');
+  if (open) return open.addEventListener('close', () => setTimeout(() => tellProfile(user), 300), { once: true });
+  document.body.insertAdjacentHTML('beforeend', `<dialog class="search sheet popup profile-new" aria-labelledby="profile-head">${artHtml('happy')}
+    <h2 id="profile-head">Fill in your profile</h2>
+    <p class="note">Tap your picture at the top, then add your name, address, birthday and learning goal. Your number is already there.</p>
+    <button type="button" class="btn primary wide" data-fill>Fill it now</button><button type="button" class="btn wide">Later</button></dialog>`);
+  const box = document.querySelector('.profile-new');
+  box.addEventListener('close', () => {
+    try { localStorage.setItem('profileTold', '1'); } catch { /* private mode */ }
+    box.remove();
+  });
+  box.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    event.stopPropagation();
+    box.close();
+    if ('fill' in button.dataset) location.hash = 'profile';
+  });
+  box.showModal();
+}
+
 let me;
 let say = () => {};
 

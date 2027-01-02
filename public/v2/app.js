@@ -4,7 +4,7 @@ import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, saveTick, sendTicks, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, sendWaiting, showChat, lastChat, tellReplies } from './chat.js';
-import { aboutHtml, birthdayHtml, menteeAboutHtml, wireAbout, wishesHtml } from './profile.js';
+import { aboutHtml, birthdayHtml, menteeAboutHtml, tellProfile, wireAbout, wishesHtml } from './profile.js';
 import { check, isNetwork, isOff, missed, reached } from './net.js';
 import { stateHtml } from './states.js';
 import { tellBuddy } from './buddy.js';
@@ -1811,6 +1811,7 @@ async function start() {
   await (mentor() ? loadTeam() : syncMentee(me)).catch((error) => isNetwork(error) || toast('Saved work could not be loaded.'));
   teamLoading = false;
   redraw();
+  if (!mentor() && readHash()[0] !== 'profile') tellProfile(me);
   sendWaiting();
 }
 
