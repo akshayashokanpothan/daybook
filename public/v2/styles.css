@@ -957,3 +957,34 @@ body:has(.tabs:not([hidden]) [data-page="home"][aria-current]) .ny-card { displa
 [data-newyear] .chatting .wrap { padding-top: 0; }
 @media (prefers-reduced-motion: reduce) { .ny-year .today { animation: none; } .ny-day .old { display: none; } }
 @media (max-width: 359px) { .ny-day { scale: .74; transform-origin: top right; } .ny-card p { max-width: calc(100% - 124px); } .ny-card .pixel { width: 110px; height: auto; } }
+
+.bday { position: relative; margin-bottom: 14px; padding: 18px; border-radius: 26px; background: #F6EAD0; color: #14213D; text-align: center; overflow: hidden; }
+.bday svg { display: block; width: 190px; max-width: 100%; height: auto; margin: 0 auto; }
+.bday h2 { margin: 0; color: #14213D; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+.bday p { margin: 6px 0 14px; color: #4A5280; font-size: 14px; line-height: 1.5; }
+.bday.small { display: grid; grid-template-columns: 92px 1fr; gap: 0 12px; align-items: center; text-align: left; }
+.bday.small h2 { font-size: 19px; }
+.bday.small .btn { grid-column: 1 / -1; }
+.confetti { position: absolute; inset: 0 0 auto; height: 150px; pointer-events: none; }
+.confetti i { position: absolute; width: 8px; height: 14px; border-radius: 2px; background: #FF8FA3; animation: confetti 2.6s ease-in-out infinite alternate; }
+.confetti i:nth-child(5n+2) { background: #FFD166; }
+.confetti i:nth-child(5n+3) { background: #4F8BFF; }
+.confetti i:nth-child(5n+4) { background: #7EE2A3; }
+.confetti i:nth-child(5n) { background: #C4B0FF; }
+.confetti i:nth-child(1) { left: 5%; top: 12px; rotate: 0deg; animation-delay: -0.0s; }
+.confetti i:nth-child(2) { left: 14%; top: 62px; rotate: 47deg; animation-delay: -0.3s; }
+.confetti i:nth-child(3) { left: 9%; top: 108px; rotate: 94deg; animation-delay: -0.6s; }
+.confetti i:nth-child(4) { left: 24%; top: 34px; rotate: 141deg; animation-delay: -0.9s; }
+.confetti i:nth-child(5) { left: 18%; top: 90px; rotate: 188deg; animation-delay: -1.2s; }
+.confetti i:nth-child(6) { left: 33%; top: 14px; rotate: 235deg; animation-delay: -1.5s; }
+.confetti i:nth-child(7) { left: 27%; top: 126px; rotate: 282deg; animation-delay: -1.8s; }
+.confetti i:nth-child(8) { left: 72%; top: 20px; rotate: 329deg; animation-delay: -2.1s; }
+.confetti i:nth-child(9) { left: 81%; top: 8px; rotate: 16deg; animation-delay: -2.4s; }
+.confetti i:nth-child(10) { left: 68%; top: 96px; rotate: 63deg; animation-delay: -2.7s; }
+.confetti i:nth-child(11) { left: 90%; top: 44px; rotate: 110deg; animation-delay: -3.0s; }
+.confetti i:nth-child(12) { left: 76%; top: 128px; rotate: 157deg; animation-delay: -3.3s; }
+.confetti i:nth-child(13) { left: 95%; top: 104px; rotate: 204deg; animation-delay: -3.6s; }
+.confetti i:nth-child(14) { left: 86%; top: 70px; rotate: 251deg; animation-delay: -3.9s; }
+@keyframes confetti { to { translate: 0 18px; } }
+@media (prefers-reduced-motion: reduce) { .confetti i { animation: none; } }
+.bday .btn.primary { background: #2563EB; color: #fff; }

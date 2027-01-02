@@ -4,7 +4,7 @@ import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, saveTick, sendTicks, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, sendWaiting, showChat, lastChat, tellReplies } from './chat.js';
-import { aboutHtml, menteeAboutHtml, wireAbout } from './profile.js';
+import { aboutHtml, birthdayHtml, menteeAboutHtml, wireAbout, wishesHtml } from './profile.js';
 import { check, isNetwork, isOff, missed, reached } from './net.js';
 import { stateHtml } from './states.js';
 import { tellBuddy } from './buddy.js';
@@ -794,7 +794,7 @@ function reviewHtml() {
   if (teamLoading) return `${tilesHtml()}${callsHtml()}`;
   const waiting = team.flatMap((m) => m.submissions.filter((s) => !s.feedback).map((s) => ({ ...s, mentee: m })));
   const pending = team.flatMap((m) => (m.tasks ?? []).filter((t) => !m.submissions.some((s) => s.assignment === t.id)).map((t) => ({ ...t, mentee: m })));
-  return `${todayAttendHtml()}${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
+  return `${wishesHtml(me, team)}${todayAttendHtml()}${requestsHtml()}<section class="panel"><div class="line"><span>Waiting for you</span><small>${waiting.length === 1 ? '1 submission' : `${waiting.length} submissions`}</small></div>${pixel(String(waiting.length), 8)}</section>
     ${waiting.map((s) => `<section class="card latest"><p class="meta who">${face(s.mentee)}<b>${esc(s.mentee.name)}</b> · ${esc(stamp(s.at))}</p><h2>${esc(s.name ?? 'Assignment')}</h2>
       <div class="row"><button class="btn primary" type="button" data-review="${esc(s.assignment)}" data-mentee="${esc(s.mentee.email)}">Review</button><a class="btn" href="${esc(s.url)}" target="_blank" rel="noopener">Open link${NEW_TAB}</a></div></section>`).join('')}
     ${tilesHtml()}
@@ -1067,7 +1067,7 @@ function firstDayHtml() {
 function homeHtml(track) {
   setHead('Today', festive() ? pageLine() : today());
   if (!track && me && !mentor()) return firstDayHtml();
-  return track ? monthHtml() + latestHtml(track) + menteeTilesHtml() + upNextHtml() : NONE + upNextHtml();
+  return track ? (me && !mentor() ? birthdayHtml(me) : '') + monthHtml() + latestHtml(track) + menteeTilesHtml() + upNextHtml() : NONE + upNextHtml();
 }
 
 // With a title, the block is headed by the course name and has no switcher.

@@ -40,6 +40,34 @@ function formHtml(p, course) {
 const doneHtml = (p) => `${cardHtml(p, { stamp: true })}<div class="mine-done">${artHtml('happy')}<p>Your page is complete.</p></div>
   <button class="btn wide" type="button" data-about-edit>Edit details</button>`;
 
+// A birthday on 29 February is kept on the 28th in other years.
+function birthday(dob, now = new Date()) {
+  if (!dob) return false;
+  let [, month, day] = dob.split('-').map(Number);
+  if (month === 2 && day === 29 && new Date(now.getFullYear(), 1, 29).getDate() !== 29) day = 28;
+  return now.getMonth() + 1 === month && now.getDate() === day;
+}
+
+const HAT = '<g transform="rotate(-9 128 42)"><path d="M104 48L130 -6L158 44Q132 56 104 48Z" fill="#FF8FA3"/><path d="M114 27q18 9 33-1M108 39q23 12 45 0" stroke="#FFD166" stroke-width="6" fill="none"/><circle cx="130" cy="-7" r="8" fill="#FFD166"/></g>';
+const CAKE = '<g transform="translate(160 132)"><rect y="34" width="74" height="40" rx="9" fill="#FF8FA3"/><path d="M0 46q9 12 18 0t19 0 19 0 18 0v-6q0-9-9-9H9q-9 0-9 9z" fill="#fff"/><rect x="33" y="8" width="8" height="24" rx="3" fill="#4F8BFF"/><path d="M37-12q11 12 0 19q-11-7 0-19z" fill="#FFD166"/></g>';
+const partyArt = (cake) => artHtml('happy').replace('viewBox="0 0 250 226"', 'viewBox="0 -22 250 248"').replace('</svg>', `${HAT}${cake ? CAKE : ''}</svg>`);
+const first = (name) => String(name ?? '').trim().split(/\s+/)[0];
+const CONFETTI = `<span class="confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</span>`;
+const wishButton = (email, course, text, label) => `<button type="button" class="btn primary wide" data-wish="draft:${esc(email)}:${esc(course)}" data-course="${esc(course)}" data-text="${esc(text)}">${label}</button>`;
+
+// On the mentee's own Home, for the day.
+export function birthdayHtml(user) {
+  const p = saved(user.course);
+  if (!birthday(p.dob)) return '';
+  return `<section class="bday">${CONFETTI}${partyArt(true)}<h2>Happy birthday, ${esc(first(p.name || user.name))}</h2>
+    <p>Another page full of good things. Akshay and I are cheering for you.</p>${wishButton(user.email, user.course, 'Thank you! ', 'Thank you')}</section>`;
+}
+
+// On the mentor's Home.
+export const wishesHtml = (user, team) => team.filter((m) => birthday(m.profile?.dob)).map((m) =>
+  `<section class="bday small">${partyArt(false)}<div><h2>${esc(m.name)}'s birthday today</h2><p>Send a wish. The chat opens with a message ready.</p></div>
+    ${wishButton(user.email, m.course, `Happy birthday, ${first(m.name)}! 🎂`, 'Send a wish')}</section>`).join('');
+
 let me;
 let say = () => {};
 
@@ -96,7 +124,11 @@ document.addEventListener('submit', async (event) => {
 });
 
 document.addEventListener('click', (event) => {
-  if (event.target.closest('[data-about-edit]')) {
+  const wish = event.target.closest('[data-wish]');
+  if (wish) {
+    if (!read(wish.dataset.wish, '')) write(wish.dataset.wish, wish.dataset.text);
+    location.hash = `chat/${wish.dataset.course}`;
+  } else if (event.target.closest('[data-about-edit]')) {
     const section = document.getElementById('about-me');
     section.querySelector('.mine-done').previousElementSibling.remove();
     section.querySelector('.mine-done').remove();
