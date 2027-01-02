@@ -893,7 +893,33 @@ body:has(.fab:not([hidden])) .toast { bottom: calc(210px + env(safe-area-inset-b
 [data-theme="dark"] #net.is-on { --tone: #7EE2A3; background: #15301F; }
 [data-theme="dark"] .msg.failed .bubble > p { background: #3A1B23; color: #FFE3E9; }
 [data-theme="dark"] .not-sent button { color: #FF9AAE; }
-@media (prefers-reduced-motion: reduce) { .state *, #net { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .state *, .mine-done *, #net { animation: none !important; } }
+
+/* About the mentee (profile.js): the card and its form. */
+.mine { margin-top: 22px; text-align: left; }
+.mine h3 { margin: 0; font-size: 20px; }
+.mine .hint { margin: 2px 0 12px; color: var(--db-slate); font-size: 14px; }
+.id-card { position: relative; margin-bottom: 8px; padding: 16px 16px 16px 30px; border-radius: 22px; background: #F6EAD0; box-shadow: inset 14px 0 0 #4F8BFF; color: #14213D; overflow-wrap: anywhere; }
+.id-card small { display: block; color: #6B6450; font-size: 12px; font-weight: 600; letter-spacing: .06em; }
+.id-card b { display: block; max-width: calc(100% - 90px); font-size: 19px; line-height: 1.3; }
+.profile .id-card p, .id-card p { margin: 8px 0 0; color: #14213D; font-size: 14px; line-height: 1.5; white-space: pre-line; }
+.id-card i { display: block; width: 80%; height: 10px; margin-top: 8px; border-radius: 5px; background: #E2D3AE; }
+.id-card i + i { width: 55%; }
+.id-card .stamp { position: absolute; top: 14px; right: 14px; padding: 2px 9px; border: 2px solid #17703F; border-radius: 10px; color: #17703F; font-size: 12px; font-weight: 800; transform: rotate(6deg); }
+.mine label, .mine .phone > span { display: block; margin: 14px 0 0; color: var(--db-slate); font-size: 13px; font-weight: 600; }
+.mine input, .mine textarea { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--db-surface-muted); color: var(--db-text); font: 400 16px/1.45 var(--db-font-sans); resize: vertical; }
+.mine input:user-invalid, .mine textarea:user-invalid { outline: 2px solid var(--db-danger); }
+.mine .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mine .phone p, .profile .mine .phone p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 6px 0; padding: 12px 14px; border-radius: 14px; background: var(--db-surface-muted); color: var(--db-text); }
+.mine .phone em { color: #17703F; font-size: 14px; font-style: normal; font-weight: 700; }
+.mine .phone small { display: block; color: var(--db-slate); font-size: 14px; }
+.mine .phone button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--db-cobalt); font: inherit; font-weight: 700; cursor: pointer; }
+.mine .btn.wide { margin-top: 16px; }
+.mine-done { display: grid; justify-items: center; }
+.mine-done .st-art { width: 180px; }
+.profile .mine-done p { margin: 0; }
+[data-theme="dark"] .mine .phone em { color: #7EE2A3; }
+[data-theme="dark"] .mine .phone button { color: #60A5FA; }
 
 /* New Year (newyear.js), only while <html> has data-newyear */
 [data-newyear] { --paper: #F8F0DD; --edge: #D9C7A0; --pen: #1E2A52; }

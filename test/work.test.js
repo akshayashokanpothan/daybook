@@ -115,3 +115,20 @@ test('only the mentor marks attendance, never ahead of time, and the mentee sees
   await post(mentor, { ...old, state: '' });
   assert.deepEqual(await seen(), {});
 });
+
+test('a mentee fills the profile, and only the mentor sets the phone number', async () => {
+  process.env.MENTEE_PHONES = 'a@x.com:+919000000001';
+  const a = await signIn('a@x.com');
+  const mentor = await signIn('mentor@x.com');
+  const get = async (cookie) => (await work.GET(request(null, cookie), deps)).json();
+  assert.equal((await get(a)).profile.phone, '+919000000001');
+  const details = { action: 'profile', name: 'A Person', address: '12 Main Road, Town', landmark: 'Gate 2', pin: '560038' };
+  assert.equal((await post(a, { ...details, pin: '12' }))[0], 400);
+  assert.equal((await post(a, { ...details, phone: '+919999999999' }))[1].profile.phone, '+919000000001');
+  assert.equal((await post(a, { action: 'phone', course: 'course-aaaaaaaa', phone: '9000000002' }))[0], 403);
+  assert.equal((await post(mentor, { action: 'phone', course: 'course-aaaaaaaa', phone: '12345' }))[0], 400);
+  assert.equal((await post(mentor, { action: 'phone', course: 'course-aaaaaaaa', phone: '90000 00002' }))[1].profile.phone, '+919000000002');
+  assert.deepEqual([(await get(a)).profile.name, (await get(a)).profile.phone], ['A Person', '+919000000002']);
+  assert.equal((await get(mentor)).mentees[0].profile.pin, '560038');
+  assert.equal((await post(mentor, details))[0], 403);
+});

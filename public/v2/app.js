@@ -4,6 +4,7 @@ import { showSplash, splashSeen, hideSplash } from './loading.js';
 import { pixel } from './pixel.js';
 import { call, googleButton, lastUser, saveTick, sendTicks, session, signOut, store as keep, syncMentee } from './account.js';
 import { checkUnread, leaveChat, sendWaiting, showChat, lastChat, tellReplies } from './chat.js';
+import { aboutHtml, menteeAboutHtml, wireAbout } from './profile.js';
 import { check, isNetwork, isOff, missed, reached } from './net.js';
 import { stateHtml } from './states.js';
 import { tellBuddy } from './buddy.js';
@@ -823,6 +824,7 @@ const state = (done) => `<b class="tag ${done ? 'ok' : 'no'}">${done ? 'Done' : 
 function menteeHtml() {
   const member = team.find((m) => m.course === course.id);
   const name = member?.name ?? menteeFor(course.id).name;
+  wireAbout(me, toast);
   setHead(name, teamLoading ? today() : lastOpened(member?.seen));
   if (teamLoading) return '<p class="note" role="status">Loading their work.</p>';
   const tasks = [...(course.assignments ?? [])].sort((a, b) => a.number - b.number);
@@ -844,6 +846,7 @@ function menteeHtml() {
   }).join('')}</ol>`).join('');
   return `<a class="btn primary wide" href="${link('chat', course.id)}">Chat with ${esc(name)}</a>
     <h2 class="label" id="part-attendance">Attendance</h2>${monthAttendHtml()}
+    <h2 class="label">Profile</h2>${menteeAboutHtml(course.id, name.split(' ')[0])}
     ${assignments ? `<h2 class="label" id="part-assignments">Assignments</h2><ul class="list">${assignments}</ul>` : ''}${todos}<h2 class="label">Sessions</h2>${sessions}`;
 }
 
@@ -1349,6 +1352,8 @@ function tellHome() {
 }
 
 function renderProfile() {
+  // A refresh must not redraw the form under someone's fingers.
+  if ($('about-me')?.contains(document.activeElement)) return;
   document.title = 'Profile | Daybook';
   // The bar on the left stays; the one at the bottom of a phone goes.
   $('tabs').hidden = !me;
@@ -1357,11 +1362,13 @@ function renderProfile() {
   $('profile').hidden = true;
   setHead('Profile', today());
   main.innerHTML = me ? `<div class="profile">${face(me)}<h2>${esc(me.name)}</h2><p>${esc(me.email)}</p>
+      ${mentor() ? '' : aboutHtml(me)}
       <ul class="list"><li class="item"><span><b>Role</b><small>${mentor() ? 'Mentor' : 'Mentee'}</small></span></li></ul>
       ${notifyHtml({ always: true })}
       ${appearanceHtml()}
       <button class="btn wide" type="button" data-signout>Sign out</button></div>`
     : `<div class="profile">${face()}<h2>Preview.</h2><p>Sign-in is not switched on yet.</p><a class="btn wide" href="#">Back to Daybook</a></div>`;
+  if (me) wireAbout(me, toast);
 }
 
 function renderSetup() {
@@ -1593,6 +1600,7 @@ function toast(text) {
 }
 
 document.addEventListener('submit', (event) => {
+  if (event.target.dataset.about) return; // profile.js saves these
   event.preventDefault();
   if (event.target.dataset.handin) return handIn(event.target);
   const input = $('folder');
